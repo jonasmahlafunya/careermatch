@@ -98,19 +98,27 @@
     if (!origLink) {
       // No source_url — show a "search instead" message
       return '<div style="padding:var(--s5);background:var(--bg-raised);border-radius:var(--r-lg);border:1.5px solid var(--border);text-align:center">' +
-        '<p style="font-size:13px;color:var(--text-muted)">Original post URL not available for this listing.<br>Use the search links below to find this role.</p>' +
+        '<p style="font-size:13px;color:var(--text-muted)">A direct post URL is not available for this listing.<br>Use the search links below to find this role.</p>' +
         '</div>';
     }
 
     var color = origLink.color || platformColor(job.source);
     var icon  = ICONS[origLink.icon] || ICONS['indeed'];
+    var safeUrl = isSafeExternalUrl(origLink.url) ? origLink.url : '';
+    if (!safeUrl) {
+      return '<div style="padding:var(--s5);background:var(--bg-raised);border-radius:var(--r-lg);border:1.5px solid var(--border);text-align:center">' +
+        '<p style="font-size:13px;color:var(--text-muted)">This listing has an invalid external URL.</p></div>';
+    }
 
-    return '<a href="' + origLink.url + '" target="_blank" rel="noopener noreferrer" class="original-post-btn" ' +
+    var isSearch = isJobSearchUrl(safeUrl);
+    var action = isSearch ? 'Search for this role on' : 'View original posting on';
+
+    return '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" class="original-post-btn" ' +
       'style="background:' + color + ';color:#fff;border-color:' + color + ';box-shadow:0 4px 20px ' + color + '33;" ' +
-      'onclick="logActivity(\'' + user.id + '\',{title:\'Opened original post: ' + job.title + ' on ' + origLink.platform + '\'})">' +
+      'onclick="logActivity(\'' + user.id + '\',{title:\'' + (isSearch ? 'Searched for role' : 'Opened original post') + ': ' + job.title + ' on ' + origLink.platform + '\'})">' +
       '<div class="op-icon" style="background:rgba(255,255,255,0.18)">' + icon + '</div>' +
       '<div class="op-label">' +
-        '<span class="op-action">View original posting on</span>' +
+        '<span class="op-action">' + action + '</span>' +
         '<span class="op-platform">' + origLink.platform + '</span>' +
       '</div>' +
       '<span class="op-arrow">→</span>' +

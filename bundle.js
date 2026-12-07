@@ -857,7 +857,7 @@ function scoreEducationRelevance(quals, jobTitle) {
     'education': ['teacher', 'lecturer', 'educator', 'tutor', 'professor'],
     'marketing': ['marketing', 'brand', 'digital', 'content', 'seo', 'social media'],
     'engineering': ['civil', 'mechanical', 'electrical', 'structural', 'chemical'],
-    'hr': ['hr', 'human resources', 'recruiter', 'talent', 'people'],
+    'hr': ['human resources', 'recruiter', 'talent', 'people'],
   };
   for (var [cat, kws] of Object.entries(catMap)) {
     if (kws.some(function (k) { return titleLow.includes(k); })) { jobCategory = cat; break; }
@@ -1184,7 +1184,7 @@ function buildApplyLinks(job, userLocation) {
     skills: (job.skills_required || []).slice(0, 2),
   };
 
-  // 1. Original post — always first if available
+  // 1. Original post/search URL — always expose the source supplied by the listing
   if (job.source_url) {
     var meta = SOURCE_META[job.source] || { label: getSourceLabel(job.source), color: '#ff385c', icon: job.source };
     links.push({
@@ -1211,6 +1211,10 @@ function buildApplyLinks(job, userLocation) {
   });
 
   return links;
+}
+
+function getExternalListingAction(url) {
+  return isJobSearchUrl(url) ? 'Search for this role on' : 'View original posting on';
 }
 
 // ── Real-time job feed refresh ────────────────
@@ -1476,6 +1480,7 @@ function generateSeedJobs() {
     {
       id: 'seed-017',
      
+      title: 'Pharmacist',
       company: 'MediPlus Pharmacy Group',
       location: 'Pretoria, Gauteng',
       description: 'Community pharmacist required for a busy retail pharmacy. Must be registered with SAPC. Responsible for dispensing, patient counselling, and stock management.',
@@ -2099,16 +2104,16 @@ function _bottomTab(href, label, icon, activePage, hasDot) {
 // ── Icon helpers ──────────────────────────────
 
 function homeIcon(s = 18) {
-  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
+  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
 }
 function briefcaseIcon(s = 18) {
-  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><line x1="12" y1="12" x2="12" y2="12"/></svg>`;
+  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><line x1="12" y1="12" x2="12" y2="12"/></svg>`;
 }
 function userIcon(s = 18) {
-  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
 }
 function settingsIcon(s = 18) {
-  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>`;
+  return `<svg class="nav-icon" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>`;
 }
 function uploadIcon(s = 14) {
   return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`;
@@ -2123,4 +2128,31 @@ function escapeHTML(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+// ── URL UTILS ────────────────────────────────
+
+function isJobSearchUrl(url) {
+  if (!url) return true;
+  try {
+    var parsed = new URL(url, window.location.href);
+    var path = parsed.pathname.toLowerCase();
+    var host = parsed.hostname.toLowerCase();
+    return path.includes('/jobs/search') ||
+      parsed.search.includes('keywords=') ||
+      parsed.search.includes('?q=') ||
+      parsed.search.includes('search=') ||
+      (host.includes('careerjunction') && parsed.pathname.endsWith('/'));
+  } catch (_) {
+    return true;
+  }
+}
+
+function isSafeExternalUrl(url) {
+  try {
+    var parsed = new URL(url, window.location.href);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch (_) {
+    return false;
+  }
 }

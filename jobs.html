@@ -78,7 +78,6 @@
         (job.skills_required.length>5?'<span class="skill-tag" style="color:var(--text-muted)">+'+(job.skills_required.length-5)+' more</span>':'')+
       '</div>'+
       '<div class="job-card-footer">'+
-        // Source chip — clickable if source_url exists, plain badge otherwise
         (hasUrl?
           '<a href="'+job.source_url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" '+
             'style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:700;text-decoration:none;border:1.5px solid;'+
