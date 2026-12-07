@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Job Detail — CareerMatch</title>
+  <link rel="stylesheet" href="bundle.css"/>
+  <style>
+    .original-post-btn {
+      display:flex;align-items:center;gap:10px;
+      padding:16px 20px;
+      border-radius:var(--r-xl);
+      border:2px solid;
+      font-size:15px;font-weight:700;
+      text-decoration:none;
+      transition:all var(--t-fast);
+      position:relative;overflow:hidden;
+    }
+    .original-post-btn::after {
+      content:'';position:absolute;inset:0;
+      background:rgba(255,255,255,0);
+      transition:background var(--t-micro);
+    }
+    .original-post-btn:hover::after { background:rgba(255,255,255,0.08); }
+    .original-post-btn:hover { transform:translateY(-2px); box-shadow:var(--sh-lg); }
+    .original-post-btn .op-icon { width:38px;height:38px;border-radius:var(--r-md);display:flex;align-items:center;justify-content:center;flex-shrink:0; }
+    .original-post-btn .op-label { display:flex;flex-direction:column; }
+    .original-post-btn .op-action { font-size:11px;font-weight:500;opacity:0.75;margin-bottom:1px; }
+    .original-post-btn .op-platform { font-size:15px;font-weight:800;line-height:1; }
+    .original-post-btn .op-arrow { margin-left:auto;font-size:18px;opacity:0.6;transition:transform var(--t-fast); }
+    .original-post-btn:hover .op-arrow { transform:translateX(3px); }
+
+    .also-search-label {
+      font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;
+      color:var(--text-muted);margin:var(--s5) 0 var(--s3);
+    }
+    .fallback-links { display:flex;flex-direction:column;gap:var(--s2); }
+    .fallback-link {
+      display:flex;align-items:center;gap:var(--s3);
+      padding:10px var(--s4);
+      background:var(--bg-raised);
+      border:1.5px solid var(--border-md);
+      border-radius:var(--r-lg);
+      font-size:13px;font-weight:500;color:var(--text-secondary);
+      text-decoration:none;
+      transition:all var(--t-fast);
+    }
+    .fallback-link:hover { border-color:var(--border-hi);background:var(--bg-overlay);color:var(--text-primary);transform:translateX(2px); }
+    .fallback-link .fl-dot { width:8px;height:8px;border-radius:50%;flex-shrink:0; }
+    .fallback-link .fl-arrow { margin-left:auto;font-size:12px;color:var(--text-muted); }
+
+    .source-banner {
+      display:flex;align-items:center;gap:var(--s3);
+      padding:var(--s3) var(--s4);
+      border-radius:var(--r-md);
+      font-size:13px;font-weight:500;
+      margin-bottom:var(--s5);
+      border:1.5px solid;
+    }
+    .source-banner .sb-dot { width:7px;height:7px;border-radius:50%;flex-shrink:0; }
+  </style>
+</head>
+<body>
+<script src="bundle.js"></script>
+<script>
+(function(){
+  var sd = renderShell({ title: 'Job Detail', activePage: 'jobs.html' });
+  if (!sd) return;
+  var user = sd.user, profile = sd.profile, cv = sd.cv;
+  var root = document.getElementById('page-root');
+
+  var params = new URLSearchParams(window.location.search);
+  var jobId  = params.get('id');
+  if (!jobId) { window.location.href = 'jobs.html'; return; }
+  var job = getJobById(jobId);
+  if (!job)  { window.location.href = 'jobs.html'; return; }
+
+  var match      = (cv || profile) ? matchJobToProfile(job, profile, cv) : getMatchForJob(user.id, jobId);
+  var applyLinks = buildApplyLinks(job, (profile && profile.location) || user.location || '');
+  var origLink   = applyLinks.find(function(l){ return l.isOriginal; });
+  var fallbacks  = applyLinks.filter(function(l){ return !l.isOriginal; });
+
+  // Platform icon SVGs
+  var ICONS = {
+    linkedin: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2z"/><circle cx="4" cy="4" r="2"/></svg>',
+    indeed:   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>',
+    careerjunction: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>',
+    pnet:     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 16s-3-2-9-2-9 2-9 2"/><path d="M12 14V4"/><path d="M8 8l4-4 4 4"/></svg>',
+    jobmail:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
+  };
+
+  function platformColor(source) {
+    var colors = { linkedin:'#0077B5', indeed:'#003A9B', careerjunction:'#E55A00', pnet:'#0D9488', jobmail:'#7C3AED' };
+    return colors[source] || 'var(--brand)';
+  }
+
+  function originalPostHTML() {
+    if (!origLink) {
+      // No source_url — show a "search instead" message
+      return '<div style="padding:var(--s5);background:var(--bg-raised);border-radius:var(--r-lg);border:1.5px solid var(--border);text-align:center">' +
+        '<p style="font-size:13px;color:var(--text-muted)">Original post URL not available for this listing.<br>Use the search links below to find this role.</p>' +
+        '</div>';
+    }
+
+    var color = origLink.color || platformColor(job.source);
+    var icon  = ICONS[origLink.icon] || ICONS['indeed'];
+
+    return '<a href="' + origLink.url + '" target="_blank" rel="noopener noreferrer" class="original-post-btn" ' +
+      'style="background:' + color + ';color:#fff;border-color:' + color + ';box-shadow:0 4px 20px ' + color + '33;" ' +
+      'onclick="logActivity(\'' + user.id + '\',{title:\'Opened original post: ' + job.title + ' on ' + origLink.platform + '\'})">' +
+      '<div class="op-icon" style="background:rgba(255,255,255,0.18)">' + icon + '</div>' +
+      '<div class="op-label">' +
+        '<span class="op-action">View original posting on</span>' +
+        '<span class="op-platform">' + origLink.platform + '</span>' +
+      '</div>' +
+      '<span class="op-arrow">→</span>' +
+    '</a>';
+  }
+
+  function fallbackLinksHTML() {
+    if (!fallbacks.length) return '';
+    return '<div class="also-search-label">Also search on</div>' +
+      '<div class="fallback-links">' +
+      fallbacks.map(function(l) {
+        var color = l.color || platformColor(l.icon);
+        var icon  = ICONS[l.icon] || '';
+        return '<a href="' + l.url + '" target="_blank" rel="noopener noreferrer" class="fallback-link" ' +
+          'onclick="logActivity(\'' + user.id + '\',{title:\'Searched ' + job.title + ' on ' + l.platform + '\'})">' +
+          '<span class="fl-dot" style="background:' + color + '"></span>' +
+          '<span style="color:var(--text-secondary)">' + icon + '</span>' +
+          l.platform +
+          '<span class="fl-arrow">↗</span>' +
+        '</a>';
+      }).join('') +
+    '</div>';
+  }
+
+  function sourceBannerHTML() {
+    var color = platformColor(job.source);
+    var label = getSourceLabel(job.source);
+    return '<div class="source-banner" style="background:' + color + '14;border-color:' + color + '33;color:' + color + '">' +
+      '<span class="sb-dot" style="background:' + color + '"></span>' +
+      'Originally posted on <strong>' + label + '</strong>' +
+      (job.source_url ? ' · <a href="' + job.source_url + '" target="_blank" rel="noopener" style="color:' + color + ';font-weight:600;text-decoration:underline">View original ↗</a>' : '') +
+    '</div>';
+  }
+
+  function matchBreakdownHTML() {
+    if (!match) return '<p style="font-size:13px;color:var(--text-muted);text-align:center"><a href="profile.html#cv" style="color:var(--brand)">Upload your CV</a> to see your match score.</p>';
+    var sl   = scoreLabel(match.score);
+    var rows = breakdownRows(match.breakdown);
+    var colMap = { blue:'var(--blue)',green:'var(--green)',amber:'var(--amber)',violet:'var(--violet)',teal:'var(--teal)',brand:'var(--brand)' };
+
+    return scoreRing(match.score, 88) +
+      '<div style="margin-top:var(--s4)">' +
+        '<div style="font-size:20px;font-weight:800;letter-spacing:-0.3px">' + sl.label + '</div>' +
+        '<div style="font-size:13px;color:var(--text-muted);margin-top:4px">' + match.matched_skills.length + ' of ' + job.skills_required.length + ' required skills matched</div>' +
+      '</div>' +
+      '<div class="match-breakdown" style="margin-top:var(--s5)">' +
+        rows.map(function(r){
+          return '<div class="breakdown-row">' +
+            '<div class="breakdown-label"><span>' + r.label + '</span><span>' + r.value + '/' + r.max + '</span></div>' +
+            '<div class="progress-bar"><div class="progress-fill" style="width:' + r.pct + '%;background:' + (colMap[r.colour]||'var(--brand)') + '"></div></div>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+      (match.matched_skills.length ?
+        '<div style="margin-top:var(--s5)">' +
+          '<div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:var(--s3)">Matched skills</div>' +
+          '<div class="skill-tags">' + match.matched_skills.map(function(s){ return '<span class="skill-tag matched">' + s + '</span>'; }).join('') + '</div>' +
+        '</div>' : '') +
+      (match.missing_skills.length ?
+        '<div style="margin-top:var(--s5)">' +
+          '<div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:var(--s3)">Missing skills</div>' +
+          '<div class="skill-tags">' + match.missing_skills.map(function(s){ return '<span class="skill-tag missing">' + s + '</span>'; }).join('') + '</div>' +
+        '</div>' : '');
+  }
+
+  function render() {
+    var skills = job.skills_required || [];
+    var color  = platformColor(job.source);
+
+    root.innerHTML =
+      '<div class="page">' +
+
+      // ── Back button
+      '<div style="margin-bottom:var(--s5)">' +
+        '<a href="jobs.html" class="btn btn-ghost btn-sm" style="padding-left:0;color:var(--text-muted)">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>' +
+          'Back to jobs' +
+        '</a>' +
+      '</div>' +
+
+      '<div class="layout-sidebar-main">' +
+
+        // ── LEFT: Job info
+        '<div>' +
+
+          // Header card
+          '<div class="job-detail-header">' +
+            sourceBannerHTML() +
+            '<div class="job-detail-top">' +
+              '<div class="job-detail-logo">' + job.company.slice(0,2) + '</div>' +
+              '<div class="job-detail-info">' +
+                '<h1 class="job-detail-title">' + job.title + '</h1>' +
+                '<div class="job-detail-company">' + job.company + '</div>' +
+                '<div class="job-detail-meta">' +
+                  '<span class="job-detail"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>' + job.location + '</span>' +
+                  '<span class="job-detail"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>' + job.experience_level.charAt(0).toUpperCase() + job.experience_level.slice(1) + ' level</span>' +
+                  (job.salary_range ? '<span class="job-detail"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>' + job.salary_range + '</span>' : '') +
+                  (job.remote ? '<span class="badge badge-teal">Remote</span>' : '') +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+
+            // Action bar — "View Original Post" is primary
+            '<div class="job-detail-actions">' +
+              (job.source_url ?
+                '<a href="' + job.source_url + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background:' + color + ';border-color:' + color + ';box-shadow:0 2px 12px ' + color + '44;" onclick="logActivity(\'' + user.id + '\',{title:\'Opened original post: ' + job.title + '\'})">' +
+                  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>' +
+                  'View on ' + getSourceLabel(job.source) +
+                '</a>' : '') +
+              (cv ?
+                '<button class="btn btn-secondary" id="improve-cv-btn">' +
+                  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
+                  'Improve My CV' +
+                '</button>' :
+                '<a href="profile.html#cv" class="btn btn-secondary">' +
+                  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>' +
+                  'Upload CV for match' +
+                '</a>') +
+              '<button class="btn btn-ghost" id="cover-letter-btn">' +
+                '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>' +
+                'Cover Letter' +
+              '</button>' +
+              '<button class="btn btn-ghost" id="analyse-btn">' +
+                '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+                'Analyse JD' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+
+          // Description
+          '<div class="card" style="margin-bottom:var(--s5)">' +
+            '<div class="card-header"><span class="card-title">Job Description</span></div>' +
+            '<p style="font-size:14px;line-height:1.9;color:var(--text-secondary);white-space:pre-wrap">' + job.description + '</p>' +
+          '</div>' +
+
+          // Skills
+          '<div class="card">' +
+            '<div class="card-header">' +
+              '<span class="card-title">Required Skills</span>' +
+              '<span class="badge badge-muted">' + skills.length + ' skills</span>' +
+            '</div>' +
+            '<div class="skill-tags">' +
+              skills.map(function(s){
+                var isM = match && match.matched_skills && match.matched_skills.map(function(x){return x.toLowerCase();}).indexOf(s.toLowerCase()) >= 0;
+                var isX = match && match.missing_skills && match.missing_skills.map(function(x){return x.toLowerCase();}).indexOf(s.toLowerCase()) >= 0;
+                return '<span class="skill-tag' + (isM ? ' matched' : isX ? ' missing' : '') + '">' + s + '</span>';
+              }).join('') +
+            '</div>' +
+            (match ? '<div style="display:flex;gap:var(--s5);margin-top:var(--s4);font-size:12px;color:var(--text-muted)">' +
+              '<span>🟢 Matched</span><span>🔴 Missing</span>' +
+            '</div>' : '') +
+          '</div>' +
+        '</div>' +
+
+        // ── RIGHT: Sidebar panels
+        '<div style="display:flex;flex-direction:column;gap:var(--s5)">' +
+
+          // Apply — original post hero + fallback search links
+          '<div class="card card-raised">' +
+            '<div class="card-header">' +
+              '<span class="card-title">Apply for this role</span>' +
+            '</div>' +
+            originalPostHTML() +
+            fallbackLinksHTML() +
+          '</div>' +
+
+          // Match score
+          '<div class="card card-raised">' +
+            '<div class="card-header"><span class="card-title">Your Match</span></div>' +
+            matchBreakdownHTML() +
+          '</div>' +
+
+          // Job details panel
+          '<div class="card">' +
+            '<div class="card-header"><span class="card-title">Details</span></div>' +
+            '<div style="display:flex;flex-direction:column;gap:var(--s3);font-size:13px">' +
+              _detailRow('Posted', timeAgo(job.fetched_at)) +
+              _detailRow('Source', '<span class="source-chip ' + job.source + '">' + getSourceLabel(job.source) + '</span>') +
+              _detailRow('Level', job.experience_level.charAt(0).toUpperCase() + job.experience_level.slice(1)) +
+              _detailRow('Remote', job.remote ? '✅ Yes' : 'No') +
+              (job.salary_range ? _detailRow('Salary', job.salary_range) : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+      '</div>' +
+      '</div>' +
+
+      '<div id="ai-results-area" style="max-width:1200px;padding:0 var(--s8) var(--s8)"></div>';
+
+    bindEvents();
+    logActivity(user.id, { title: 'Viewed: ' + job.title + ' at ' + job.company });
+  }
+
+  function _detailRow(label, value) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center">' +
+      '<span style="color:var(--text-muted)">' + label + '</span>' +
+      '<span style="font-weight:500">' + value + '</span>' +
+    '</div>';
+  }
+
+  function checkKey() {
+    if (!getOpenAIKey()) {
+      showError('No OpenAI API key. Add your key in Settings to use AI features.');
+      setTimeout(function(){ window.location.href = 'settings.html'; }, 2500);
+      return false;
+    }
+    return true;
+  }
+
+  function bindEvents() {
+    var improveBtn = document.getElementById('improve-cv-btn');
+    var coverBtn   = document.getElementById('cover-letter-btn');
+    var analyseBtn = document.getElementById('analyse-btn');
+
+    if (improveBtn) improveBtn.onclick = async function() {
+      if (!checkKey()) return;
+      setButtonLoading(improveBtn, true, 'Analysing…');
+      try {
+        var s = await getCVImprovements({
+          cvText: cv && cv.raw_text,
+          jobTitle: job.title,
+          missingSkills: match && match.missing_skills,
+          matchScore: (match && match.score) || 0
+        });
+        renderImprovements(s);
+        logActivity(user.id, { title: 'CV improved for: ' + job.title });
+        showSuccess('AI analysis complete!');
+      } catch(ex) { showError(ex.message); }
+      finally { setButtonLoading(improveBtn, false); }
+    };
+
+    if (coverBtn) coverBtn.onclick = async function() {
+      if (!checkKey()) return;
+      setButtonLoading(coverBtn, true, 'Drafting…');
+      try {
+        var letter = await draftCoverLetter({
+          cvText: cv && cv.raw_text,
+          jobTitle: job.title,
+          company: job.company,
+          userLocation: (profile && profile.location) || user.location || ''
+        });
+        createModal({
+          id: 'cover-modal',
+          title: 'Cover Letter — ' + job.title,
+          body: '<div style="background:var(--bg-raised);border:1.5px solid var(--border);border-radius:var(--r-md);padding:var(--s5);font-size:14px;line-height:1.9;color:var(--text-secondary);white-space:pre-wrap">' + letter + '</div>',
+          footer: '<button class="btn btn-secondary" onclick="closeModal(\'cover-modal\')">Close</button>' +
+            '<button class="btn btn-primary" onclick="navigator.clipboard.writeText(document.querySelector(\'#cover-modal .modal-body div\').textContent).then(function(){showSuccess(\'Copied!\');closeModal(\'cover-modal\')})">Copy to clipboard</button>'
+        });
+        logActivity(user.id, { title: 'Cover letter for: ' + job.title });
+      } catch(ex) { showError(ex.message); }
+      finally { setButtonLoading(coverBtn, false); }
+    };
+
+    if (analyseBtn) analyseBtn.onclick = async function() {
+      if (!checkKey()) return;
+      setButtonLoading(analyseBtn, true, 'Analysing…');
+      try {
+        var a = await analyseJobDescription(job.description);
+        function sec(title, items, cls) {
+          if (!items || !items.length) return '';
+          return '<div style="margin-bottom:var(--s5)">' +
+            '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:var(--s3)">' + title + '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:var(--s2)">' +
+              items.map(function(i){ return '<div style="display:flex;align-items:flex-start;gap:var(--s3);font-size:13px;color:var(--text-secondary);line-height:1.6"><span class="badge ' + cls + '" style="flex-shrink:0;margin-top:1px">·</span>' + i + '</div>'; }).join('') +
+            '</div></div>';
+        }
+        createModal({
+          id: 'jd-modal',
+          title: 'Job Description Analysis',
+          body: sec('Must-Have Requirements', a.key_requirements, 'badge-red') +
+                sec('Nice to Have', a.nice_to_haves, 'badge-amber') +
+                sec('Culture Signals', a.culture_hints, 'badge-blue') +
+                sec('Interview Topics', a.interview_tips, 'badge-violet') +
+                sec('Watch Out For', a.red_flags, 'badge-red'),
+          footer: '<button class="btn btn-primary" onclick="closeModal(\'jd-modal\')">Got it</button>'
+        });
+      } catch(ex) { showError(ex.message); }
+      finally { setButtonLoading(analyseBtn, false); }
+    };
+  }
+
+  function renderImprovements(s) {
+    var area = document.getElementById('ai-results-area');
+    area.innerHTML =
+      '<div class="improve-panel">' +
+        '<div class="improve-header">' +
+          '<div class="improve-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></div>' +
+          '<div><h2 style="font-size:18px;margin-bottom:4px">Improve Your CV</h2><p style="font-size:13px;color:var(--text-secondary)">AI suggestions for <strong>' + job.title + '</strong></p></div>' +
+        '</div>' +
+        '<div class="improve-item" style="margin-bottom:var(--s5);background:var(--blue-dim);border-color:rgba(0,102,255,.15)">' +
+          '<strong>Overall Assessment</strong>' + (s.overall_assessment || '') +
+        '</div>' +
+        (s.quick_wins && s.quick_wins.length ?
+          '<h3 style="font-size:15px;font-weight:700;margin-bottom:var(--s4)">Quick Wins</h3>' +
+          '<div class="improve-suggestions" style="margin-bottom:var(--s6)">' +
+            s.quick_wins.map(function(w){
+              return '<div class="improve-item"><strong><span class="badge ' + (w.impact==='high'?'badge-green':w.impact==='medium'?'badge-amber':'badge-muted') + '" style="float:right;margin-left:8px">' + w.impact + '</span>' + w.title + '</strong>' + w.detail + '</div>';
+            }).join('') +
+          '</div>' : '') +
+        (s.missing_skills_advice && s.missing_skills_advice.length ?
+          '<h3 style="font-size:15px;font-weight:700;margin-bottom:var(--s4)">How to Get Missing Skills</h3>' +
+          '<div class="improve-suggestions" style="margin-bottom:var(--s6)">' +
+            s.missing_skills_advice.map(function(m){
+              return '<div class="improve-item"><strong><span class="skill-tag missing" style="margin-bottom:6px;display:inline-flex">' + m.skill + '</span></strong><div style="margin-top:6px">' + m.how_to_get + '</div>' + (m.resource ? '<div style="margin-top:4px;font-size:12px;color:var(--blue)">📚 ' + m.resource + '</div>' : '') + '</div>';
+            }).join('') +
+          '</div>' : '') +
+        (s.bullet_examples && s.bullet_examples.length ?
+          '<h3 style="font-size:15px;font-weight:700;margin-bottom:var(--s4)">Stronger Bullet Points</h3>' +
+          '<div class="improve-suggestions" style="margin-bottom:var(--s6)">' +
+            s.bullet_examples.map(function(b){
+              return '<div class="improve-item"><div style="color:var(--red);margin-bottom:8px;font-size:13px"><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);display:block;margin-bottom:4px">Before</span>' + b.weak + '</div><div style="color:var(--green);font-size:13px"><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);display:block;margin-bottom:4px">After</span>' + b.strong + '</div></div>';
+            }).join('') +
+          '</div>' : '') +
+        (s.summary_suggestion ?
+          '<h3 style="font-size:15px;font-weight:700;margin-bottom:var(--s4)">Suggested Professional Summary</h3>' +
+          '<div class="improve-item" style="font-style:italic;line-height:1.9">"' + s.summary_suggestion + '"' +
+            '<button class="btn btn-secondary btn-sm" style="margin-top:var(--s3);font-style:normal" onclick="navigator.clipboard.writeText(\'' + s.summary_suggestion.replace(/'/g,"\\'").replace(/\n/g,' ') + '\').then(function(){showSuccess(\'Copied!\')})">Copy</button>' +
+          '</div>' : '') +
+      '</div>';
+    area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
