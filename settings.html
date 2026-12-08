@@ -25,9 +25,9 @@
       '<div class="card card-raised" style="margin-bottom:var(--s5)">' +
         '<div class="card-header"><div><div class="card-title">✨ OpenAI API Key</div><p style="font-size:13px;color:var(--text-muted);margin-top:4px">Required for AI features: CV improvement, cover letters, job analysis.</p></div>'+(openaiKey?'<span class="badge badge-green">Connected</span>':'<span class="badge badge-red">Not set</span>')+'</div>' +
         '<div class="field" style="margin-bottom:var(--s4)"><label class="field-label">Your OpenAI API key</label>' +
-          '<div style="display:flex;gap:var(--s3)"><input class="field-input" type="password" id="openai-key-input" value="'+(openaiKey||'')+'" placeholder="sk-proj-…" autocomplete="off" style="font-family:var(--font-mono)"/>' +
+          '<div style="display:flex;gap:var(--s3)"><input class="field-input" type="password" id="openai-key-input" value="'+esc(openaiKey||'')+'" placeholder="sk-proj-…" autocomplete="off" style="font-family:var(--font-mono)"/>' +
           '<button class="btn btn-secondary" id="toggle-key-btn" style="flex-shrink:0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>' +
-          '<span class="field-hint">Stored locally on this device only. Never sent anywhere except OpenAI.</span></div>' +
+          '<span class="field-hint">Stored in this browser only. When you use an AI feature, the CV or job text it needs is sent to OpenAI, and nowhere else. Anyone using this browser profile could read the key.</span></div>' +
         '<div style="display:flex;gap:var(--s3);flex-wrap:wrap">' +
           '<button class="btn btn-primary" id="save-key-btn">Save &amp; validate key</button>' +
           (openaiKey?'<button class="btn btn-danger btn-sm" id="remove-key-btn">Remove key</button>':'') +
@@ -36,10 +36,10 @@
       '</div>' +
 
       '<div class="card card-raised" style="margin-bottom:var(--s5)">' +
-        '<div class="card-header"><span class="card-title">🎯 Job Preferences</span></div>' +
+        '<div class="card-header"><span class="card-title">Job preferences</span></div>' +
         '<div style="display:flex;flex-direction:column;gap:var(--s5)">' +
-          '<div class="field"><label class="field-label">Preferred job location</label><input class="field-input" id="pref-location" value="'+(settings.preferred_location||'')+'" placeholder="Johannesburg, Gauteng"/></div>' +
-          '<div class="field"><label class="field-label">Minimum match score to show</label>' +
+          '<div class="field"><label class="field-label" for="pref-location">Preferred job location</label><input class="field-input" id="pref-location" value="'+esc(settings.preferred_location||'')+'" placeholder="Johannesburg, Gauteng"/></div>' +
+          '<div class="field"><label class="field-label" for="min-score-range">Hide jobs scoring below</label>' +
             '<div style="display:flex;align-items:center;gap:var(--s4)"><input type="range" min="0" max="80" step="10" id="min-score-range" value="'+(settings.min_match_score||0)+'" style="flex:1;accent-color:var(--blue)"/>' +
             '<span id="min-score-val" style="font-family:var(--font-mono);font-size:14px;min-width:36px;text-align:right">'+(settings.min_match_score||0)+'%</span></div></div>' +
           '<div style="display:flex;justify-content:flex-end"><button class="btn btn-primary btn-sm" id="save-prefs-btn">Save preferences</button></div>' +
@@ -50,10 +50,11 @@
         '<div class="card-header"><span class="card-title">👤 Account</span></div>' +
         '<div style="display:flex;flex-direction:column;gap:var(--s4)">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;padding:var(--s4);background:var(--bg-raised);border-radius:var(--r-md);border:1px solid var(--border)">' +
-            '<div><div style="font-size:14px;font-weight:600">'+user.name+'</div><div style="font-size:13px;color:var(--text-muted)">'+user.email+'</div></div>' +
+            '<div><div style="font-size:14px;font-weight:600">'+esc(user.name)+'</div><div style="font-size:13px;color:var(--text-muted)">'+esc(user.email)+'</div></div>' +
             '<span class="badge badge-blue">Active</span></div>' +
           '<div style="display:flex;gap:var(--s3);flex-wrap:wrap">' +
             '<button class="btn btn-secondary btn-sm" id="change-password-btn">Change password</button>' +
+            '<button class="btn btn-secondary btn-sm" id="export-btn">Download my data</button>' +
             '<button class="btn btn-ghost btn-sm" id="logout-btn" style="color:var(--text-muted)">Sign out</button>' +
           '</div>' +
         '</div>' +
@@ -74,14 +75,14 @@
 
       '<div class="card" style="border-color:rgba(239,68,68,0.2);margin-bottom:var(--s5)">' +
         '<div class="card-header"><span class="card-title" style="color:var(--red)">⚠ Danger Zone</span></div>' +
-        '<p style="font-size:13px;color:var(--text-muted);margin-bottom:var(--s5)">Permanently delete your account and all data on this device. Cannot be undone.</p>' +
+        '<p style="font-size:13px;color:var(--text-muted);margin-bottom:var(--s5)">Permanently delete your account, CV and profile from this device. This can’t be undone.</p>' +
         '<button class="btn btn-danger" id="delete-account-btn">Delete my account</button>' +
       '</div>' +
 
       '<div style="padding:var(--s4) var(--s5);background:var(--bg-raised);border-radius:var(--r-md);border:1px solid var(--border)">' +
         '<div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:var(--s3)">Storage info</div>' +
         '<div id="storage-usage"></div>' +
-        '<div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:var(--s3)">All data stored locally in your browser. Phase 2 will add MySQL sync across devices.</div>' +
+        '<div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:var(--s3)">Everything is stored in this browser, so clearing site data deletes it. Use “Download my data” to keep a copy.</div>' +
       '</div>' +
       '</div>';
 
@@ -94,20 +95,27 @@
 
     document.getElementById('save-key-btn').onclick=async function(){
       var btn=this, key=document.getElementById('openai-key-input').value.trim();
-      if(!key){showError('Please enter your API key.');return;}
-      if(!key.startsWith('sk-')){showError('Invalid key format. OpenAI keys start with sk-');return;}
+      if(!key){showError('Paste your OpenAI API key first.');return;}
+      if(!key.startsWith('sk-')){showError('OpenAI keys start with “sk-”. Check what you pasted.');return;}
       setButtonLoading(btn,true,'Validating…');
       var result=await validateOpenAIKey(key);
-      if(result.valid){saveOpenAIKey(key);openaiKey=key;showSuccess('API key saved! AI features are now active.');render();}
+      if(result.valid){saveOpenAIKey(key);openaiKey=key;showSuccess('API key saved. AI features are now on.');render();}
       else{showError(result.error||'Key validation failed.');}
       setButtonLoading(btn,false);
     };
 
     var rkb=document.getElementById('remove-key-btn');
     if(rkb)rkb.onclick=async function(){
-      if(await confirmDialog('Remove your OpenAI API key? AI features will be disabled.','Remove key')){
+      if(await confirmDialog('AI features will stop working until you add a key again.','Remove your OpenAI key?','Remove key')){
         clearOpenAIKey();openaiKey='';showInfo('API key removed.');render();
       }
+    };
+
+    document.getElementById('export-btn').onclick=function(){
+      var blob=new Blob([JSON.stringify(exportUserData(user.id),null,2)],{type:'application/json'});
+      var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='careermatch-data.json';
+      document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+      showSuccess('Your data was downloaded.');
     };
 
     document.getElementById('save-prefs-btn').onclick=function(){
@@ -119,7 +127,7 @@
     document.getElementById('min-score-range').oninput=function(){document.getElementById('min-score-val').textContent=this.value+'%';};
 
     document.getElementById('logout-btn').onclick=async function(){
-      if(await confirmDialog('Sign out?','Sign out'))logout();
+      if(await confirmDialog('You’ll need to sign in again to see your matches.','Sign out?','Sign out'))logout();
     };
 
     var pwForm=document.getElementById('change-password-form');
@@ -131,8 +139,9 @@
       var cur=document.getElementById('current-password').value;
       var nxt=document.getElementById('new-password').value;
       var cnf=document.getElementById('confirm-password').value;
-      if(nxt!==cnf){showError('New passwords do not match.');return;}
-      if(!nxt||nxt.length<8){showError('New password must be at least 8 characters.');return;}
+      if(!cur){showError('Enter your current password.');return;}
+      if(!nxt||nxt.length<8){showError('Your new password must be at least 8 characters.');return;}
+      if(nxt!==cnf){showError('The new passwords don’t match.');return;}
       setButtonLoading(btn,true,'Updating…');
       try{await updatePassword(user.id,cur,nxt);pwForm.style.display='none';showSuccess('Password updated.');}
       catch(ex){showError(ex.message);}
@@ -140,7 +149,7 @@
     };
 
     document.getElementById('delete-account-btn').onclick=async function(){
-      if(await confirmDialog('Permanently delete your account for '+user.email+'? This cannot be undone.','Delete account permanently')){
+      if(await confirmDialog('This permanently deletes the account for '+user.email+', including your CV and profile. This can’t be undone.','Delete your account?','Delete account')){
         purgeUser(user.id);window.location.href='login.html';
       }
     };

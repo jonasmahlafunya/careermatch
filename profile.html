@@ -9,282 +9,284 @@
 <body>
 <script src="bundle.js"></script>
 <script>
-(function(){
-  var sd = renderShell({ title: 'My Profile', activePage: 'profile.html' });
+(function () {
+  var sd = renderShell({ title: 'My profile', activePage: 'profile.html' });
   if (!sd) return;
-  var user = sd.user, profile, cv, quals;
-  profile = getProfile(user.id) || {};
-  cv      = getCV(user.id);
-  quals   = getQualifications(user.id);
+  var user = sd.user;
+  var profile = getProfile(user.id) || {};   // stored profile only (no runtime fields)
+  var cv = getCV(user.id);
+  var quals = getQualifications(user.id);
   var root = document.getElementById('page-root');
+  var suggestions = [];
 
-  function allSkills() {
-    var s = new Set();
-    (profile.skills||[]).forEach(function(x){s.add(x);});
-    (cv && cv.skills||[]).forEach(function(x){s.add(x);});
-    return Array.from(s);
+  var tick = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  var circle = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>';
+  var CV_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  function allSkills() { return userSkillList(profile, cv); }
+
+  function skillChip(s) {
+    return '<span class="skill-tag">' + esc(s) + '<button type="button" class="chip-x" data-remove-skill="' + esc(s) + '" aria-label="Remove ' + esc(s) + '">×</button></span>';
   }
-
-  function pct() {
-    var checks = [!!user.name, !!(profile.location||user.location), !!cv, !!(allSkills().length), !!profile.headline, !!(quals.length)];
-    return Math.round(checks.filter(Boolean).length/checks.length*100);
-  }
-
   function skillTagsHTML(skills) {
-    if (!skills||!skills.length) return '<p style="font-size:13px;color:var(--text-muted)">No skills added yet.</p>';
-    return '<div class="skill-tags" id="skill-tags-list">' + skills.map(function(s){
-      return '<span class="skill-tag" style="cursor:default">'+s+
-        '<button onclick="removeSkill(\''+s.replace(/'/g,"\\'")+'\')" style="margin-left:4px;color:var(--text-muted)">×</button></span>';
-    }).join('') + '</div>';
+    if (!skills.length) return '<p class="meta-line">No skills yet. Upload your CV or add some below.</p>';
+    return '<div class="skill-tags">' + skills.map(skillChip).join('') + '</div>';
+  }
+  function suggestionsHTML() {
+    if (!suggestions.length) return '';
+    return '<div style="margin-top:var(--s4)"><div class="meta-line" style="margin-bottom:var(--s2)">Often listed for your role. Tap to add:</div><div class="skill-tags">' +
+      suggestions.map(function (s) { return '<button type="button" class="skill-tag suggest" data-add-skill="' + esc(s) + '">+ ' + esc(s) + '</button>'; }).join('') + '</div></div>';
   }
 
   function qualCardHTML(q) {
-    return '<div class="qual-card" id="qual-'+q.id+'">'+
-      '<div class="qual-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>'+
-      '<div class="qual-info"><div class="qual-title">'+q.title+'</div><div class="qual-institution">'+(q.institution||'—')+'</div><div class="qual-year">'+(q.year||'')+'</div></div>'+
-      '<div class="qual-actions"><button class="btn btn-ghost btn-icon btn-sm" onclick="removeQual(\''+q.id+'\')">'+
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'+
-      '</button></div></div>';
+    return '<div class="qual-card"><div class="qual-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>' +
+      '<div class="qual-info"><div class="qual-title">' + esc(q.title) + '</div><div class="qual-institution">' + esc(q.institution || '—') + '</div><div class="qual-year">' + esc(q.year || '') + '</div></div>' +
+      '<div class="qual-actions"><button type="button" class="btn btn-ghost btn-icon btn-sm" data-remove-qual="' + esc(q.id) + '" aria-label="Remove ' + esc(q.title) + '">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></div></div>';
   }
+  function qualsListHTML() { return quals.length ? quals.map(qualCardHTML).join('') : '<p class="meta-line">No qualifications yet. Adding one improves your education score.</p>'; }
 
-  var tick   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>';
-  var circle = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>';
+  function levelOptions() {
+    var cur = profile.experience_level || '';
+    return [['', cv && cv.experience_level ? 'Detected from CV: ' + cv.experience_level : 'Work it out for me'], ['junior', 'Junior (0–2 years)'], ['mid', 'Mid-level (2–6 years)'], ['senior', 'Senior (6+ years)']]
+      .map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+  }
+  function yearOptions() {
+    var cur = profile.experience_years;
+    var detected = cv && cv.experience_years != null ? ' (CV says ~' + cv.experience_years + ')' : '';
+    return '<option value="">' + (detected ? 'Use CV estimate' + detected : 'Select…') + '</option>' +
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20].map(function (y) {
+        return '<option value="' + y + '"' + (cur !== undefined && cur !== null && cur !== '' && Number(cur) === y ? ' selected' : '') + '>' +
+          (y === 0 ? 'Less than 1 year' : y === 20 ? '20+ years' : y + (y === 1 ? ' year' : ' years')) + '</option>';
+      }).join('');
+  }
 
   function render() {
     var skills = allSkills();
-    var p = pct();
-    var isOnboarding = new URLSearchParams(window.location.search).get('onboarding')==='1';
-    var initials = user.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase();
+    var comp = profileCompleteness(user, profile, cv, quals);
+    var onboarding = new URLSearchParams(window.location.search).get('onboarding') === '1';
+    var initials = user.name.split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+    var loc = profile.location || user.location || '';
+    var detected = cv && cv.detected_title && !profile.headline ? cv.detected_title : '';
 
     root.innerHTML =
       '<div class="page">' +
-      (isOnboarding?'<div class="cv-prompt" style="margin-bottom:var(--s6);background:var(--emerald-dim);border-color:rgba(16,185,129,0.25)"><div class="cv-prompt-icon" style="color:var(--emerald)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div><div class="cv-prompt-text"><div class="cv-prompt-title">Account created! Upload your CV to unlock job matching.</div></div></div>':'') +
+      (onboarding ? '<div class="cv-prompt" style="margin-bottom:var(--s6);background:var(--emerald-dim);border-color:rgba(16,185,129,0.25)"><div class="cv-prompt-icon" style="color:var(--emerald)">' + tick.replace('<svg', '<svg width="22" height="22"') + '</div><div class="cv-prompt-text"><div class="cv-prompt-title">Account created. Upload your CV to unlock job matching.</div></div></div>' : '') +
 
       '<div class="profile-hero"><div class="profile-hero-content">' +
-        '<div class="profile-avatar-row"><div class="profile-avatar-wrap"><div class="avatar avatar-xl">'+initials+'</div></div>' +
-        '<div><h1 class="profile-name">'+user.name+'</h1>' +
-        '<p class="profile-headline">'+(profile.headline||'<span style="color:var(--text-muted)">Add a headline</span>')+'</p>' +
-        '<div class="profile-location"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>'+(profile.location||user.location||'<span style="color:var(--text-muted)">Add location</span>')+'</div></div></div>' +
-        '<div class="profile-actions">' +
-          '<button class="btn btn-primary btn-sm" id="edit-profile-btn">Edit profile</button>' +
-          (getOpenAIKey()?'<button class="btn btn-secondary btn-sm" id="gen-headline-btn">✨ AI Headline</button>':'') +
-        '</div>' +
+        '<div class="profile-avatar-row"><div class="profile-avatar-wrap"><div class="avatar avatar-xl">' + esc(initials) + '</div></div>' +
+        '<div><h1 class="profile-name">' + esc(user.name) + '</h1>' +
+        '<p class="profile-headline">' + (profile.headline ? esc(profile.headline) : '<span style="color:var(--text-muted)">Add a headline so we can match job titles</span>') + '</p>' +
+        (detected ? '<p class="meta-line">Found in your CV: <strong>' + esc(detected) + '</strong> <button type="button" class="btn btn-ghost btn-sm" id="use-detected" style="padding:2px 8px">Use as headline</button></p>' : '') +
+        '<div class="profile-location"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>' + (loc ? esc(loc) : '<span style="color:var(--text-muted)">Add your location</span>') + '</div></div></div>' +
+        '<div class="profile-actions"><button class="btn btn-primary btn-sm" id="edit-profile-btn" type="button">Edit profile</button>' +
+        (getOpenAIKey() ? '<button class="btn btn-secondary btn-sm" id="gen-headline-btn" type="button">✨ AI headline</button>' : '') + '</div>' +
       '</div></div>' +
 
-      '<div class="completeness-bar">' +
-        '<div class="completeness-header"><span class="completeness-label">Profile completeness</span><span class="completeness-pct">'+p+'%</span></div>' +
-        '<div class="progress-bar"><div class="progress-fill '+(p>=80?'green':p>=50?'':'amber')+'" style="width:'+p+'%"></div></div>' +
-        '<div class="completeness-items">' +
-          [{label:'Basic info added',done:!!user.name},{label:'Location set',done:!!(profile.location||user.location)},{label:'CV uploaded',done:!!cv},{label:'Skills identified',done:!!(skills.length)},{label:'Headline added',done:!!profile.headline},{label:'Qualification added',done:!!(quals.length)}]
-          .map(function(i){return '<div class="completeness-item'+(i.done?' done':'')+'">'+( i.done?tick:circle)+i.label+'</div>';}).join('') +
-        '</div>' +
-      '</div>' +
+      '<div class="completeness-bar"><div class="completeness-header"><span class="completeness-label">Profile completeness</span><span class="completeness-pct">' + comp.pct + '%</span></div>' +
+        '<div class="progress-bar"><div class="progress-fill ' + (comp.pct >= 80 ? 'green' : comp.pct >= 50 ? '' : 'amber') + '" style="width:' + comp.pct + '%"></div></div>' +
+        '<div class="completeness-items">' + comp.items.map(function (i) { return '<div class="completeness-item' + (i.done ? ' done' : '') + '">' + (i.done ? tick : circle) + esc(i.label) + '</div>'; }).join('') + '</div></div>' +
 
       '<div class="grid-2" style="gap:var(--s6);align-items:start">' +
         '<div style="display:flex;flex-direction:column;gap:var(--s5)">' +
-
-          '<div class="card card-raised" id="cv">' +
-            '<div class="card-header"><span class="card-title">📄 My CV</span>'+(cv?'<button class="btn btn-danger btn-sm" id="delete-cv-btn">Remove</button>':'')+'</div>' +
-            (cv ?
-              '<div class="cv-status"><div class="cv-status-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div>' +
-              '<div class="cv-status-info"><div class="cv-status-name">'+cv.filename+'</div><div class="cv-status-meta>'+((cv.word_count||0).toLocaleString())+' words · Uploaded '+new Date(cv.uploaded_at).toLocaleDateString('en-ZA')+'</div></div>' +
-              '<div class="cv-status-actions"><label class="btn btn-secondary btn-sm" style="cursor:pointer">Replace<input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" id="cv-replace-input"/></label></div></div>' +
-              '<div><div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:var(--s3)">Extracted skills ('+( cv.skills&&cv.skills.length||0)+')</div><div class="skill-tags">'+(cv.skills||[]).map(function(s){return '<span class="skill-tag matched">'+s+'</span>';}).join('')+'</div></div>'
-              :
-              '<div class="upload-zone" id="cv-upload-zone"><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" id="cv-file-input" title="Upload CV"/><div class="upload-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div><div class="upload-title">Upload your CV</div><div class="upload-hint">PDF or Word (.docx) · Max 10MB</div></div>' +
-              '<div id="cv-upload-progress" class="hidden" style="margin-top:var(--s4)"><div style="font-size:13px;color:var(--text-secondary);margin-bottom:var(--s2)" id="cv-progress-text">Parsing your CV…</div><div class="progress-bar"><div class="progress-fill" id="cv-progress-bar" style="width:0%;transition:width .4s ease"></div></div></div>'
-            ) +
+          '<div class="card card-raised" id="cv"><div class="card-header"><span class="card-title">My CV</span>' + (cv ? '<button class="btn btn-danger btn-sm" id="delete-cv-btn" type="button">Remove</button>' : '') + '</div>' +
+          (cv ?
+            '<div class="cv-status"><div class="cv-status-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div>' +
+            '<div class="cv-status-info"><div class="cv-status-name">' + esc(cv.filename) + '</div><div class="cv-status-meta">' + (cv.word_count || 0).toLocaleString('en-ZA') + ' words · Uploaded ' + esc(new Date(cv.uploaded_at).toLocaleDateString('en-ZA')) + '</div></div>' +
+            '<div class="cv-status-actions"><label class="btn btn-secondary btn-sm" style="cursor:pointer">Replace<input type="file" accept="' + CV_ACCEPT + '" style="display:none" id="cv-replace-input"/></label></div></div>' +
+            '<p class="meta-line" style="margin-top:var(--s3)">We found ' + ((cv.skills || []).length) + ' skills' + (cv.experience_years != null ? ', about ' + cv.experience_years + ' years of experience' : '') + (cv.experience_level ? ' (' + esc(cv.experience_level) + ' level)' : '') + '. Wrong? Remove skills or correct your experience on this page.</p>'
+            :
+            '<div class="upload-zone" id="cv-upload-zone"><input type="file" accept="' + CV_ACCEPT + '" id="cv-file-input" aria-label="Upload your CV"/><div class="upload-icon">' + uploadIcon(26) + '</div><div class="upload-title">Upload your CV</div><div class="upload-hint">PDF or Word (.docx) · up to 10 MB · read in your browser</div></div>' +
+            '<div id="cv-upload-progress" class="hidden" style="margin-top:var(--s4)" aria-live="polite"><div style="font-size:13px;color:var(--text-secondary);margin-bottom:var(--s2)" id="cv-progress-text">Reading your CV…</div><div class="progress-bar"><div class="progress-fill" id="cv-progress-bar" style="width:0%;transition:width .4s ease"></div></div></div>') +
           '</div>' +
 
-          '<div class="card card-raised">' +
-            '<div class="card-header"><span class="card-title">🎓 Qualifications</span><button class="btn btn-secondary btn-sm" id="add-qual-btn">+ Add</button></div>' +
-            '<div id="quals-list" style="display:flex;flex-direction:column;gap:var(--s3)">'+(quals.length?quals.map(qualCardHTML).join(''):'<p style="font-size:13px;color:var(--text-muted)">No qualifications added yet.</p>')+'</div>' +
-          '</div>' +
+          '<div class="card card-raised"><div class="card-header"><span class="card-title">Qualifications</span><button class="btn btn-secondary btn-sm" id="add-qual-btn" type="button">+ Add</button></div>' +
+            '<div id="quals-list" style="display:flex;flex-direction:column;gap:var(--s3)">' + qualsListHTML() + '</div></div>' +
         '</div>' +
 
         '<div style="display:flex;flex-direction:column;gap:var(--s5)">' +
-          '<div class="card card-raised">' +
-            '<div class="card-header"><span class="card-title">🛠 Skills</span><span class="badge badge-blue">'+skills.length+'</span></div>' +
-            '<div class="skills-editor">' +
-              '<div id="skills-display">'+skillTagsHTML(skills)+'</div>' +
-              '<div class="skills-input-row"><input class="field-input" id="skill-input" placeholder="Add a skill (e.g. Python, Excel)" maxlength="80"/><button class="btn btn-secondary" id="add-skill-btn">Add</button></div>' +
-              '<p class="field-hint">Comma-separated lists are supported.</p>' +
-            '</div>' +
-          '</div>' +
+          '<div class="card card-raised"><div class="card-header"><span class="card-title">Skills</span><span class="badge badge-blue" id="skill-count">' + skills.length + '</span></div>' +
+            '<div class="skills-editor"><div id="skills-display">' + skillTagsHTML(skills) + '</div>' +
+            '<div class="skills-input-row"><input class="field-input" id="skill-input" aria-label="Add a skill" placeholder="Add a skill, e.g. Python, Excel" maxlength="80"/><button class="btn btn-secondary" id="add-skill-btn" type="button">Add</button></div>' +
+            '<p class="field-hint">Separate several skills with commas.</p><div id="suggest-area">' + suggestionsHTML() + '</div></div></div>' +
 
-          '<div class="card card-raised">' +
-            '<div class="card-header"><span class="card-title">📝 Professional Summary</span></div>' +
-            '<div class="field"><textarea class="field-textarea" id="summary-input" rows="5" placeholder="Brief overview of your experience and goals…">'+( profile.summary||'')+'</textarea></div>' +
-            '<div style="margin-top:var(--s3);display:flex;justify-content:flex-end"><button class="btn btn-primary btn-sm" id="save-summary-btn">Save summary</button></div>' +
-          '</div>' +
+          '<div class="card card-raised"><div class="card-header"><span class="card-title">Professional summary</span></div>' +
+            '<div class="field"><textarea class="field-textarea" id="summary-input" rows="5" aria-label="Professional summary" placeholder="A short overview of your experience and what you’re looking for…">' + esc(profile.summary || '') + '</textarea></div>' +
+            '<div style="margin-top:var(--s3);display:flex;justify-content:flex-end"><button class="btn btn-primary btn-sm" id="save-summary-btn" type="button">Save summary</button></div></div>' +
 
-          '<div class="card card-raised">' +
-            '<div class="card-header"><span class="card-title">💼 Experience</span></div>' +
+          '<div class="card card-raised"><div class="card-header"><span class="card-title">Experience</span></div>' +
             '<div class="grid-2" style="gap:var(--s4)">' +
-              '<div class="field"><label class="field-label">Years of experience</label>' +
-              '<select class="field-select" id="exp-years-input">'+
-                '<option value="">Select…</option>'+
-                [0,1,2,3,4,5,6,7,8,9,10,15,20].map(function(y){return '<option value="'+y+'"'+(profile.experience_years==y?' selected':'')+'>'+(y===0?'Less than 1 year':y===20?'20+ years':y+(y===1?' year':' years'))+'</option>';}).join('')+
-              '</select></div>' +
-              '<div class="field"><label class="field-label">Preferred location</label><input class="field-input" id="pref-location-input" value="'+(profile.location||user.location||'')+'" placeholder="Johannesburg, Gauteng"/></div>' +
+              '<div class="field"><label class="field-label" for="exp-years-input">Years of experience</label><select class="field-select" id="exp-years-input">' + yearOptions() + '</select></div>' +
+              '<div class="field"><label class="field-label" for="exp-level-input">Level</label><select class="field-select" id="exp-level-input">' + levelOptions() + '</select></div>' +
             '</div>' +
-            '<div style="margin-top:var(--s4);display:flex;justify-content:flex-end"><button class="btn btn-primary btn-sm" id="save-experience-btn">Save</button></div>' +
-          '</div>' +
+            '<div class="field" style="margin-top:var(--s4)"><label class="field-label" for="pref-location-input">Where you live</label><input class="field-input" id="pref-location-input" value="' + esc(loc) + '" placeholder="Johannesburg, Gauteng"/></div>' +
+            '<div style="margin-top:var(--s4);display:flex;justify-content:flex-end"><button class="btn btn-primary btn-sm" id="save-experience-btn" type="button">Save</button></div></div>' +
         '</div>' +
-      '</div>' +
-      '</div>';
+      '</div></div>';
 
     bindEvents();
-    if (window.location.hash==='#cv') {
-      setTimeout(function(){var el=document.getElementById('cv');el&&el.scrollIntoView({behavior:'smooth'});},300);
-    }
+    if (window.location.hash === '#cv') setTimeout(function () { var el = document.getElementById('cv'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 300);
+  }
+
+  function refreshSkills() {
+    var s = allSkills();
+    document.getElementById('skills-display').innerHTML = skillTagsHTML(s);
+    document.getElementById('skill-count').textContent = s.length;
+    document.getElementById('suggest-area').innerHTML = suggestionsHTML();
+  }
+
+  function loadSuggestions() {
+    var title = profile.headline || (cv && cv.detected_title) || '';
+    if (!title) { suggestions = []; return; }
+    suggestSkillsForTitle(title, allSkills()).then(function (list) { suggestions = list.slice(0, 10); var a = document.getElementById('suggest-area'); if (a) a.innerHTML = suggestionsHTML(); });
+  }
+
+  function addSkills(list) {
+    var existing = new Set(allSkills().map(function (s) { return s.toLowerCase(); }));
+    var added = list.filter(function (s) { return !existing.has(s.toLowerCase()); });
+    if (!added.length) { showInfo('Those skills are already on your profile.'); return added; }
+    profile.skills = (profile.skills || []).concat(added);
+    saveProfile(user.id, profile);
+    suggestions = suggestions.filter(function (s) { return added.map(function (a) { return a.toLowerCase(); }).indexOf(s.toLowerCase()) < 0; });
+    refreshSkills();
+    showSuccess('Added ' + added.join(', '));
+    return added;
+  }
+
+  function removeSkill(skill) {
+    var k = skill.toLowerCase();
+    profile.skills = (profile.skills || []).filter(function (s) { return s.toLowerCase() !== k; });
+    saveProfile(user.id, profile);
+    if (cv && cv.skills) { cv = updateCV(user.id, { skills: cv.skills.filter(function (s) { return s.toLowerCase() !== k; }) }) || cv; }
+    refreshSkills();
   }
 
   function handleCVUpload(file) {
     if (!file) return;
-    if (file.size > 10*1024*1024) { showError('File too large. Max 10MB.'); return; }
-    var prog = document.getElementById('cv-upload-progress');
-    var bar  = document.getElementById('cv-progress-bar');
-    var txt  = document.getElementById('cv-progress-text');
-    var zone = document.getElementById('cv-upload-zone');
-    if (zone) zone.style.pointerEvents='none';
+    var prog = document.getElementById('cv-upload-progress'), bar = document.getElementById('cv-progress-bar'), txt = document.getElementById('cv-progress-text'), zone = document.getElementById('cv-upload-zone');
+    if (zone) zone.style.pointerEvents = 'none';
     if (prog) prog.classList.remove('hidden');
-    var steps=[[20,'Reading file…'],[50,'Extracting text…'],[75,'Identifying skills…'],[95,'Finalising…']];
-    var si=0, ticker=setInterval(function(){if(si<steps.length){if(bar)bar.style.width=steps[si][0]+'%';if(txt)txt.textContent=steps[si][1];si++;}},600);
-    parseCV(file).then(function(parsed){
-      return extractSkillNames(parsed.raw_text).then(function(skills){
-        var location=extractLocation(parsed.raw_text);
-        var expLevel=inferExperienceLevel(parsed.raw_text);
-        var cvData=Object.assign({},parsed,{skills:skills,experience_level:expLevel,detected_title:profile.headline||''});
-        saveCV(user.id,cvData); cv=cvData;
-        if(!profile.location&&location){profile.location=location;saveProfile(user.id,profile);}
-        clearInterval(ticker);
-        if(bar)bar.style.width='100%';if(txt)txt.textContent='Done!';
-        setTimeout(function(){
-          logActivity(user.id,{title:'CV uploaded: '+file.name+' · '+skills.length+' skills found'});
-          showSuccess('CV parsed! Found '+skills.length+' skills.');
-          render();
-        },500);
-      });
-    }).catch(function(err){
+    var steps = [[20, 'Reading file…'], [50, 'Extracting text…'], [75, 'Finding your skills…'], [92, 'Finishing up…']], si = 0;
+    var ticker = setInterval(function () { if (si < steps.length) { if (bar) bar.style.width = steps[si][0] + '%'; if (txt) txt.textContent = steps[si][1]; si++; } }, 600);
+
+    parseCV(file).then(analyseCV).then(function (cvData) {
+      saveCV(user.id, cvData);
+      cv = getCV(user.id);
+      if (!profile.location && cvData.detected_location) { profile.location = cvData.detected_location; }
+      saveProfile(user.id, profile);
       clearInterval(ticker);
-      showError(err.message);
-      if(zone)zone.style.pointerEvents='';
-      if(prog)prog.classList.add('hidden');
+      if (bar) bar.style.width = '100%';
+      if (txt) txt.textContent = 'Done';
+      logActivity(user.id, { title: 'CV uploaded: ' + file.name + ' · ' + cvData.skills.length + ' skills found' });
+      setTimeout(function () {
+        showSuccess(cvData.skills.length ? 'CV read. We found ' + cvData.skills.length + ' skills.' : 'CV read, but no known skills were found. Add yours below.');
+        render(); loadSuggestions();
+      }, 400);
+    }).catch(function (err) {
+      clearInterval(ticker);
+      showError(err.message || 'Something went wrong reading that file.');
+      if (zone) zone.style.pointerEvents = '';
+      if (prog) prog.classList.add('hidden');
     });
   }
 
   function bindEvents() {
-    var fi=document.getElementById('cv-file-input');
-    var ri=document.getElementById('cv-replace-input');
-    var zone=document.getElementById('cv-upload-zone');
-    if(fi)fi.onchange=function(){handleCVUpload(this.files[0]);};
-    if(ri)ri.onchange=function(){handleCVUpload(this.files[0]);};
-    if(zone){
-      zone.ondragover=function(e){e.preventDefault();zone.classList.add('dragover');};
-      zone.ondragleave=function(){zone.classList.remove('dragover');};
-      zone.ondrop=function(e){e.preventDefault();zone.classList.remove('dragover');handleCVUpload(e.dataTransfer.files[0]);};
+    var fi = document.getElementById('cv-file-input'), ri = document.getElementById('cv-replace-input'), zone = document.getElementById('cv-upload-zone');
+    if (fi) fi.onchange = function () { handleCVUpload(this.files[0]); };
+    if (ri) ri.onchange = function () { handleCVUpload(this.files[0]); };
+    if (zone) {
+      zone.ondragover = function (e) { e.preventDefault(); zone.classList.add('dragover'); };
+      zone.ondragleave = function () { zone.classList.remove('dragover'); };
+      zone.ondrop = function (e) { e.preventDefault(); zone.classList.remove('dragover'); handleCVUpload(e.dataTransfer.files[0]); };
     }
-    var del=document.getElementById('delete-cv-btn');
-    if(del)del.onclick=async function(){
-      if(await confirmDialog('Remove your uploaded CV?','Remove CV')){
-        deleteCV(user.id);cv=null;showSuccess('CV removed.');logActivity(user.id,{title:'CV removed'});render();
+    var del = document.getElementById('delete-cv-btn');
+    if (del) del.onclick = async function () {
+      if (await confirmDialog('Your CV text and the skills found in it will be deleted from this device. Skills you added yourself stay.', 'Remove your CV?', 'Remove CV')) {
+        deleteCV(user.id); cv = null; logActivity(user.id, { title: 'CV removed' }); showSuccess('CV removed.'); render();
       }
     };
-    var addSkill=document.getElementById('add-skill-btn');
-    var skillInp=document.getElementById('skill-input');
-    function doAddSkill(){
-      var raw=skillInp&&skillInp.value.trim();if(!raw)return;
-      var parsed=parseSkillInput(raw);
-      var existing=new Set((profile.skills||[]).map(function(s){return s.toLowerCase();}));
-      var added=parsed.filter(function(s){return!existing.has(s.toLowerCase());});
-      profile.skills=(profile.skills||[]).concat(added);
-      saveProfile(user.id,profile);
-      if(skillInp)skillInp.value='';
-      refreshSkills();
-      if(added.length)showSuccess('Added: '+added.join(', '));
-    }
-    if(addSkill)addSkill.onclick=doAddSkill;
-    if(skillInp)skillInp.onkeydown=function(e){if(e.key==='Enter'||e.key===','||e.key===';'){e.preventDefault();doAddSkill();}};
-    var saveSummary=document.getElementById('save-summary-btn');
-    if(saveSummary)saveSummary.onclick=function(){profile.summary=document.getElementById('summary-input').value.trim();saveProfile(user.id,profile);showSuccess('Summary saved.');};
-    var saveExp=document.getElementById('save-experience-btn');
-    if(saveExp)saveExp.onclick=function(){
-      profile.experience_years=parseInt(document.getElementById('exp-years-input').value)||0;
-      profile.location=document.getElementById('pref-location-input').value.trim();
-      saveProfile(user.id,profile);showSuccess('Experience details saved.');
+
+    var skillInp = document.getElementById('skill-input');
+    function doAdd() { var raw = skillInp.value.trim(); if (!raw) return; addSkills(parseSkillInput(raw)); skillInp.value = ''; }
+    document.getElementById('add-skill-btn').onclick = doAdd;
+    skillInp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } };
+    document.getElementById('skills-display').onclick = function (e) { var b = e.target.closest('[data-remove-skill]'); if (b) removeSkill(b.getAttribute('data-remove-skill')); };
+    document.getElementById('suggest-area').onclick = function (e) { var b = e.target.closest('[data-add-skill]'); if (b) addSkills([b.getAttribute('data-add-skill')]); };
+
+    document.getElementById('save-summary-btn').onclick = function () { profile.summary = document.getElementById('summary-input').value.trim(); saveProfile(user.id, profile); showSuccess('Summary saved.'); };
+    document.getElementById('save-experience-btn').onclick = function () {
+      var y = document.getElementById('exp-years-input').value, l = document.getElementById('exp-level-input').value;
+      if (y === '') delete profile.experience_years; else profile.experience_years = parseInt(y, 10);
+      if (l === '') delete profile.experience_level; else profile.experience_level = l;
+      profile.location = document.getElementById('pref-location-input').value.trim();
+      saveProfile(user.id, profile); showSuccess('Experience details saved.'); render();
     };
-    var addQual=document.getElementById('add-qual-btn');
-    if(addQual)addQual.onclick=showAddQualModal;
-    var editPro=document.getElementById('edit-profile-btn');
-    if(editPro)editPro.onclick=showEditProfileModal;
-    var genHead=document.getElementById('gen-headline-btn');
-    if(genHead)genHead.onclick=async function(){
-      if(!cv||!cv.raw_text){showInfo('Upload your CV first.');return;}
-      setButtonLoading(genHead,true,'Generating…');
-      try{var h=await generateHeadline(cv.raw_text);profile.headline=h;saveProfile(user.id,profile);showSuccess('Headline generated!');render();}
-      catch(ex){showError(ex.message);}
-      finally{setButtonLoading(genHead,false);}
+
+    document.getElementById('add-qual-btn').onclick = showAddQualModal;
+    document.getElementById('quals-list').onclick = async function (e) {
+      var b = e.target.closest('[data-remove-qual]'); if (!b) return;
+      if (await confirmDialog('This qualification will be removed from your profile.', 'Remove qualification?', 'Remove')) {
+        deleteQualification(user.id, b.getAttribute('data-remove-qual')); quals = getQualifications(user.id);
+        document.getElementById('quals-list').innerHTML = qualsListHTML(); showSuccess('Qualification removed.');
+      }
+    };
+    document.getElementById('edit-profile-btn').onclick = showEditProfileModal;
+    var ud = document.getElementById('use-detected');
+    if (ud) ud.onclick = function () { profile.headline = cv.detected_title; saveProfile(user.id, profile); showSuccess('Headline set.'); render(); loadSuggestions(); };
+    var gh = document.getElementById('gen-headline-btn');
+    if (gh) gh.onclick = async function () {
+      if (!cv || !cv.raw_text) { showInfo('Upload your CV first so the AI has something to read.'); return; }
+      setButtonLoading(gh, true, 'Writing…');
+      try { profile.headline = await generateHeadline(cv.raw_text); saveProfile(user.id, profile); showSuccess('Headline updated.'); render(); }
+      catch (ex) { showError(ex.message); setButtonLoading(gh, false); }
     };
   }
 
-  function refreshSkills(){
-    var d=document.getElementById('skills-display');
-    if(d)d.innerHTML=skillTagsHTML(allSkills());
-  }
-
-  window.removeSkill=function(skill){
-    profile.skills=(profile.skills||[]).filter(function(s){return s.toLowerCase()!==skill.toLowerCase();});
-    saveProfile(user.id,profile);refreshSkills();
-  };
-
-  function showAddQualModal(){
-    createModal({id:'add-qual-modal',title:'Add Qualification',
-      body:'<div class="field"><label class="field-label">Title *</label><input class="field-input" id="qual-title" placeholder="e.g. BSc Computer Science"/></div>'+
-           '<div class="field"><label class="field-label">Institution</label><input class="field-input" id="qual-institution" placeholder="e.g. University of Pretoria"/></div>'+
-           '<div class="field"><label class="field-label">Year completed</label><input class="field-input" id="qual-year" type="number" min="1950" max="'+(new Date().getFullYear())+'" placeholder="'+new Date().getFullYear()+'"/></div>',
-      footer:'<button class="btn btn-secondary" onclick="closeModal(\'add-qual-modal\')">Cancel</button><button class="btn btn-primary" id="save-qual-btn">Save qualification</button>'
+  function showAddQualModal() {
+    var yr = new Date().getFullYear();
+    createModal({
+      id: 'add-qual-modal', title: 'Add qualification',
+      body: '<div class="field"><label class="field-label" for="qual-title">Qualification *</label><input class="field-input" id="qual-title" placeholder="e.g. BSc Computer Science" maxlength="120"/></div>' +
+            '<div class="field"><label class="field-label" for="qual-institution">Institution</label><input class="field-input" id="qual-institution" placeholder="e.g. University of Pretoria" maxlength="120"/></div>' +
+            '<div class="field"><label class="field-label" for="qual-year">Year completed</label><input class="field-input" id="qual-year" type="number" min="1950" max="' + yr + '" placeholder="' + yr + '"/></div>',
+      footer: '<button class="btn btn-secondary" type="button" id="qual-cancel">Cancel</button><button class="btn btn-primary" type="button" id="save-qual-btn">Save qualification</button>'
     });
-    document.getElementById('save-qual-btn').onclick=function(){
-      var t=document.getElementById('qual-title').value.trim();
-      if(!t){showError('Please enter a title.');return;}
-      saveQualification(user.id,{title:t,institution:document.getElementById('qual-institution').value.trim(),year:document.getElementById('qual-year').value,id:crypto.randomUUID()});
-      quals=getQualifications(user.id);
-      closeModal('add-qual-modal');showSuccess('Qualification added.');
-      logActivity(user.id,{title:'Added qualification: '+t});
-      var list=document.getElementById('quals-list');
-      if(list)list.innerHTML=quals.length?quals.map(qualCardHTML).join(''):'<p style="font-size:13px;color:var(--text-muted)">No qualifications added yet.</p>';
+    document.getElementById('qual-cancel').onclick = function () { closeModal('add-qual-modal'); };
+    document.getElementById('save-qual-btn').onclick = function () {
+      var t = document.getElementById('qual-title').value.trim();
+      if (!t) { showError('Enter the qualification name.'); return; }
+      saveQualification(user.id, { title: t, institution: document.getElementById('qual-institution').value.trim(), year: document.getElementById('qual-year').value, id: uuid() });
+      quals = getQualifications(user.id);
+      closeModal('add-qual-modal'); showSuccess('Qualification added.'); logActivity(user.id, { title: 'Added qualification: ' + t });
+      document.getElementById('quals-list').innerHTML = qualsListHTML();
     };
   }
 
-  function showEditProfileModal(){
-    createModal({id:'edit-profile-modal',title:'Edit Profile',
-      body:'<div class="field"><label class="field-label">Full name</label><input class="field-input" id="ep-name" value="'+user.name+'"/></div>'+
-           '<div class="field"><label class="field-label">Professional headline</label><input class="field-input" id="ep-headline" value="'+(profile.headline||'')+'" placeholder="e.g. Senior Software Developer · 8 years"/></div>'+
-           '<div class="field"><label class="field-label">Location</label><input class="field-input" id="ep-location" value="'+(profile.location||user.location||'')+'" placeholder="Johannesburg, Gauteng"/></div>',
-      footer:'<button class="btn btn-secondary" onclick="closeModal(\'edit-profile-modal\')">Cancel</button><button class="btn btn-primary" id="save-profile-btn">Save changes</button>'
+  function showEditProfileModal() {
+    createModal({
+      id: 'edit-profile-modal', title: 'Edit profile',
+      body: '<div class="field"><label class="field-label" for="ep-name">Full name</label><input class="field-input" id="ep-name" value="' + esc(user.name) + '"/></div>' +
+            '<div class="field"><label class="field-label" for="ep-headline">Professional headline</label><input class="field-input" id="ep-headline" value="' + esc(profile.headline || '') + '" placeholder="e.g. Senior Software Developer · 8 years" maxlength="120"/><span class="field-hint">Use your job title first — it’s what we compare to job titles.</span></div>' +
+            '<div class="field"><label class="field-label" for="ep-location">Location</label><input class="field-input" id="ep-location" value="' + esc(profile.location || user.location || '') + '" placeholder="Johannesburg, Gauteng"/></div>',
+      footer: '<button class="btn btn-secondary" type="button" id="ep-cancel">Cancel</button><button class="btn btn-primary" type="button" id="save-profile-btn">Save changes</button>'
     });
-    document.getElementById('save-profile-btn').onclick=function(){
-      try{
-        updateUserMeta(user.id,{name:document.getElementById('ep-name').value.trim(),location:document.getElementById('ep-location').value.trim()});
-        profile.headline=document.getElementById('ep-headline').value.trim();
-        profile.location=document.getElementById('ep-location').value.trim();
-        saveProfile(user.id,profile);
-        closeModal('edit-profile-modal');showSuccess('Profile updated.');render();
-      }catch(ex){showError(ex.message);}
+    document.getElementById('ep-cancel').onclick = function () { closeModal('edit-profile-modal'); };
+    document.getElementById('save-profile-btn').onclick = function () {
+      try {
+        var name = document.getElementById('ep-name').value.trim();
+        if (!name) { showError('Your name can’t be empty.'); return; }
+        var loc = document.getElementById('ep-location').value.trim();
+        user = updateUserMeta(user.id, { name: name, location: loc });
+        profile.headline = document.getElementById('ep-headline').value.trim();
+        profile.location = loc;
+        saveProfile(user.id, profile);
+        closeModal('edit-profile-modal'); showSuccess('Profile updated.'); render(); loadSuggestions();
+      } catch (ex) { showError(ex.message); }
     };
   }
-
-  window.removeQual=async function(id){
-    if(await confirmDialog('Remove this qualification?','Remove')){
-      deleteQualification(user.id,id);quals=getQualifications(user.id);
-      var list=document.getElementById('quals-list');
-      if(list)list.innerHTML=quals.length?quals.map(qualCardHTML).join(''):'<p style="font-size:13px;color:var(--text-muted)">No qualifications added yet.</p>';
-      showSuccess('Qualification removed.');
-    }
-  };
 
   render();
+  loadSuggestions();
 })();
 </script>
 </body>

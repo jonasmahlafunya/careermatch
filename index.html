@@ -9,140 +9,115 @@
 <body>
 <script src="bundle.js"></script>
 <script>
-(function() {
-  var shellData = renderShell({ title: 'Dashboard', activePage: 'index.html' });
-  if (!shellData) return;
-  var user = shellData.user, profile = shellData.profile, cv = shellData.cv;
+(function () {
+  var sd = renderShell({ title: 'Dashboard', activePage: 'index.html' });
+  if (!sd) return;
+  var user = sd.user, profile = sd.profile, cv = sd.cv;
   var root = document.getElementById('page-root');
+  var settings = getSettings(user.id);
+  var quals = profile._quals || [];
 
-  function ensureJobs() {
-    var jobs = getJobs();
-    if (!jobs.length) { var s = generateSeedJobs(); saveJobs(s); jobs = s; }
-    return jobs;
+  var jobs = loadJobs();
+  var canMatch = hasMatchInputs(profile, cv);
+  var matched = [];
+  if (canMatch) {
+    matched = matchAllJobs(jobs, profile, cv);
+    saveMatches(user.id, matched.map(function (r) { return r.match; }));
   }
+  var minScore = settings.min_match_score || 0;
+  var visible = matched.filter(function (r) { return r.match.score >= minScore; });
+  var topJobs = canMatch
+    ? visible.slice(0, 6)
+    : jobs.slice().sort(function (a, b) { return new Date(b.fetched_at) - new Date(a.fetched_at); }).slice(0, 6).map(function (j) { return { job: j, match: null }; });
 
-  function computeMatches(jobs) {
-    if (!profile && !cv) return [];
-    var results = matchAllJobs(jobs, profile, cv);
-    saveMatches(user.id, results.map(function(r){return r.match;}));
-    return results;
+  var comp = profileCompleteness(user, profile, cv, quals);
+  var strong = matched.filter(function (r) { return r.match.score >= 70; }).length;
+  var topScore = matched.length ? matched[0].match.score : null;
+  var hr = new Date().getHours();
+  var greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  var firstName = user.name.split(/\s+/)[0];
+  var liveLinks = buildLiveSearchLinks(profile, cv, user);
+
+  var tick = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  var circle = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>';
+
+  function statCard(bg, col, icon, label, val) {
+    return '<div class="stat-card"><div class="stat-icon" style="background:' + bg + ';color:' + col + '">' +
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' + icon + '</svg></div>' +
+      '<div><div class="stat-label">' + label + '</div><div class="stat-value">' + val + '</div></div></div>';
   }
+  function pctVal(n) { return n + '<span style="font-size:14px;color:var(--text-muted)">%</span>'; }
 
-  var SRC_COLORS = {linkedin:'#0077B5',indeed:'#003A9B',careerjunction:'#E55A00',pnet:'#0D9488',jobmail:'#7C3AED'};
-  var SRC_LABELS = {linkedin:'LinkedIn',indeed:'Indeed',careerjunction:'CareerJunction',pnet:'PNet',jobmail:'JobMail'};
-
-  function jobCardHTML(job, match) {
-    var sl       = scoreLabel(match ? match.score : 0);
-    var skills   = (job.skills_required||[]).slice(0,4);
-    var srcColor = SRC_COLORS[job.source] || '#8492a6';
-    var srcLabel = SRC_LABELS[job.source] || (job.source||'');
-    var hasUrl   = !!job.source_url;
-
-    return '<div class="job-card" onclick="window.location.href=\'job-detail.html?id='+job.id+'\'">'+
-      '<div class="job-card-top"><div class="job-card-meta">'+
-        '<div class="job-company-logo">'+job.company.slice(0,2)+'</div>'+
-        '<div class="job-title-wrap"><div class="job-title">'+job.title+'</div><div class="job-company">'+job.company+'</div></div>'+
-      '</div>'+(match?scoreBadge(match.score):'')+
-      '</div>'+
-      '<div class="job-details">'+
-        '<span class="job-detail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>'+job.location+'</span>'+
-        '<span class="job-detail" style="text-transform:capitalize">'+job.experience_level+'</span>'+
-        (job.remote?'<span class="badge badge-teal" style="font-size:11px">Remote</span>':'')+
-      '</div>'+
-      '<div class="job-card-skills">'+
-        skills.map(function(s){
-          var m=match&&match.matched_skills&&match.matched_skills.map(function(x){return x.toLowerCase();}).indexOf(s.toLowerCase())>=0;
-          return '<span class="skill-tag'+(m?' matched':'')+'">'+s+'</span>';
-        }).join('')+
-        (job.skills_required.length>4?'<span class="skill-tag" style="color:var(--text-muted)">+'+(job.skills_required.length-4)+' more</span>':'')+
-      '</div>'+
-      '<div class="job-card-footer">'+
-        (hasUrl?
-          '<a href="'+job.source_url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" '+
-            'style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:700;text-decoration:none;border:1.5px solid;background:'+srcColor+'16;color:'+srcColor+';border-color:'+srcColor+'35;" '+
-            'onmouseover="this.style.background=\''+srcColor+'28\'" onmouseout="this.style.background=\''+srcColor+'16\'">'+
-            '<span style="width:6px;height:6px;border-radius:50%;background:'+srcColor+'"></span>'+srcLabel+' ↗'+
-          '</a>':
-          '<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:600;background:'+srcColor+'16;color:'+srcColor+';border:1.5px solid '+srcColor+'35;">'+
-            '<span style="width:6px;height:6px;border-radius:50%;background:'+srcColor+'"></span>'+srcLabel+
-          '</span>')+
-        '<div class="job-actions">'+
-          (match?'<span class="badge '+(sl.cls==='high'?'badge-green':sl.cls==='mid'?'badge-amber':'badge-red')+'">'+sl.label+'</span>':'')+
-          '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();window.location.href=\'job-detail.html?id='+job.id+'\'">View</button>'+
-        '</div>'+
-      '</div>'+
-    '</div>';
-  }
-  function renderProfileStrength() {
-    var items = [
-      {label:'Basic info', done:!!(user.name && user.email)},
-      {label:'Location set', done:!!(user.location || (profile && profile.location))},
-      {label:'CV uploaded', done:!!cv},
-      {label:'Skills added', done:!!((profile && profile.skills && profile.skills.length) || (cv && cv.skills && cv.skills.length))},
-      {label:'Profile headline', done:!!(profile && profile.headline)},
-    ];
-    var pct = Math.round(items.filter(function(i){return i.done;}).length / items.length * 100);
-    var tick = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>';
-    var circle = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>';
-    return '<div class="completeness-header"><span class="completeness-label">Completeness</span><span class="completeness-pct">'+pct+'%</span></div>' +
-      '<div class="progress-bar" style="margin-bottom:var(--s4)"><div class="progress-fill '+(pct>=80?'green':pct>=50?'':'amber')+'" style="width:'+pct+'%"></div></div>' +
-      '<div class="completeness-items">'+items.map(function(i){
-        return '<div class="completeness-item'+(i.done?' done':'')+'">'+(i.done?tick:circle)+i.label+'</div>';
-      }).join('')+'</div>';
-  }
-
-  function renderActivity() {
-    var log = getActivity(user.id);
-    if (!log.length) return '<p style="font-size:13px;color:var(--text-muted);padding:var(--s4) 0">No recent activity yet.</p>';
-    return log.slice(0,8).map(function(e){
-      return '<div class="activity-item"><div class="activity-dot"></div><div class="activity-content"><div class="activity-title">'+e.title+'</div><div class="activity-time">'+timeAgo(e.at)+'</div></div></div>';
-    }).join('');
-  }
-
-  function renderStats(jobs, matched) {
-    var topScore = matched.length ? Math.max.apply(null, matched.map(function(r){return r.match.score;})) : 0;
-    var highCount = matched.filter(function(r){return r.match.score>=70;}).length;
-    var profPct = profile ? Math.min(100,[profile.headline,profile.skills&&profile.skills.length,profile.location,cv].filter(Boolean).length*25) : 0;
-    function card(bg,col,iconPath,label,val) {
-      return '<div class="stat-card"><div class="stat-icon" style="background:'+bg+';color:'+col+'"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'+iconPath+'</svg></div><div><div class="stat-label">'+label+'</div><div class="stat-value">'+val+'</div></div></div>';
-    }
+  function statsHTML() {
     return '<div class="stats-row">' +
-      card('var(--blue-dim)','var(--blue-lt)','<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/>','Total Jobs',jobs.length) +
-      card('var(--emerald-dim)','var(--emerald)','<polyline points="20 6 9 17 4 12"/>','Strong Matches',highCount) +
-      card('var(--amber-dim)','var(--amber)','<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>','Top Match',topScore+'<span style="font-size:14px;color:var(--text-muted)">%</span>') +
-      card('var(--violet-dim)','var(--violet)','<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>','Profile',profPct+'<span style="font-size:14px;color:var(--text-muted)">%</span>') +
+      statCard('var(--blue-dim)', 'var(--blue-lt)', '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/>', 'Jobs in your feed', jobs.length) +
+      statCard('var(--emerald-dim)', 'var(--emerald)', '<polyline points="20 6 9 17 4 12"/>', 'Strong matches (70%+)', canMatch ? strong : '—') +
+      statCard('var(--amber-dim)', 'var(--amber)', '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', 'Best match', topScore === null ? '—' : pctVal(topScore)) +
+      statCard('var(--violet-dim)', 'var(--violet)', '<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>', 'Profile complete', pctVal(comp.pct)) +
       '</div>';
   }
 
-  var jobs = ensureJobs();
-  var matched = (cv || profile) ? computeMatches(jobs) : [];
-  var topJobs = matched.length ? matched.slice(0,6) : jobs.slice(0,6).map(function(j){return{job:j,match:null};});
-  var h = new Date().getHours();
-  var greet = h<12?'Good morning':h<17?'Good afternoon':'Good evening';
-  var firstName = user.name.split(' ')[0];
+  function strengthHTML() {
+    return '<div class="completeness-header"><span class="completeness-label">Completeness</span><span class="completeness-pct">' + comp.pct + '%</span></div>' +
+      '<div class="progress-bar" style="margin-bottom:var(--s4)"><div class="progress-fill ' + (comp.pct >= 80 ? 'green' : comp.pct >= 50 ? '' : 'amber') + '" style="width:' + comp.pct + '%"></div></div>' +
+      '<div class="completeness-items">' + comp.items.map(function (i) {
+        return '<div class="completeness-item' + (i.done ? ' done' : '') + '">' + (i.done ? tick : circle) + esc(i.label) + '</div>';
+      }).join('') + '</div>';
+  }
+
+  function activityHTML() {
+    var log = getActivity(user.id);
+    if (!log.length) return '<p class="meta-line" style="padding:var(--s4) 0">Nothing yet — open a job to get started.</p>';
+    return log.slice(0, 8).map(function (e) {
+      return '<div class="activity-item"><div class="activity-dot"></div><div class="activity-content"><div class="activity-title">' + esc(e.title) + '</div><div class="activity-time">' + esc(timeAgo(e.at)) + '</div></div></div>';
+    }).join('');
+  }
+
+  function liveHTML() {
+    if (!liveLinks.length) return '';
+    return '<div class="card card-raised live-card"><div class="card-header"><span class="card-title">Search live vacancies</span></div>' +
+      '<p style="font-size:13px">Real, current postings for <strong>' + esc(liveLinks[0].query) + '</strong> in ' + esc(liveLinks[0].location) + '. Opens in a new tab.</p>' +
+      '<div class="live-links">' + liveLinks.map(function (l) {
+        return '<a class="live-link" style="--c:' + l.color + '" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer"><span class="src-dot"></span>' + esc(l.platform) + ' ↗</a>';
+      }).join('') + '</div></div>';
+  }
+
+  var subline = cv
+    ? 'Your CV is uploaded. We’ve scored ' + jobs.length + ' jobs against your skills' + (minScore ? ', hiding anything below ' + minScore + '%' : '') + '.'
+    : canMatch
+      ? 'We’re scoring jobs from the skills on your profile. Upload your CV for a more accurate match.'
+      : 'Upload your CV and we’ll find your skills and score every job against them.';
 
   root.innerHTML =
     '<div class="page">' +
-    '<div class="welcome-banner">' +
-    '<div class="welcome-greeting">'+greet+'</div>' +
-    '<h1 class="welcome-name">'+firstName+' 👋</h1>' +
-    '<p class="welcome-sub">'+(cv?'Your CV is uploaded. We\'ve matched you against '+jobs.length+' jobs.':'Upload your CV to unlock personalised job matching and AI-powered insights.')+'</p>' +
-    '<div class="welcome-actions"><a href="jobs.html" class="btn btn-primary">Browse All Jobs</a>'+(cv?'<a href="profile.html" class="btn btn-secondary">View Profile</a>':'<a href="profile.html#cv" class="btn btn-secondary">Upload CV</a>')+'</div>' +
-    '</div>' +
-    renderStats(jobs, matched) +
-    (!cv?'<div class="cv-prompt"><div class="cv-prompt-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div><div class="cv-prompt-text"><div class="cv-prompt-title">Upload your CV to unlock match scores</div><div class="cv-prompt-desc">We\'ll extract your skills automatically and score every job.</div></div><a href="profile.html#cv" class="btn btn-primary btn-sm">Upload CV</a></div>':'') +
+    '<div class="welcome-banner"><div class="welcome-greeting">' + greet + '</div>' +
+    '<h1 class="welcome-name">' + esc(firstName) + ' 👋</h1>' +
+    '<p class="welcome-sub">' + subline + '</p>' +
+    '<div class="welcome-actions"><a href="jobs.html" class="btn btn-primary">Browse all jobs</a>' +
+    (cv ? '<a href="profile.html" class="btn btn-secondary">View profile</a>' : '<a href="profile.html#cv" class="btn btn-secondary">Upload CV</a>') + '</div></div>' +
+    statsHTML() +
+    (!canMatch ? '<div class="cv-prompt"><div class="cv-prompt-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div>' +
+      '<div class="cv-prompt-text"><div class="cv-prompt-title">Upload your CV to unlock match scores</div><div class="cv-prompt-desc">PDF or Word. We read it in your browser and pick out your skills automatically.</div></div>' +
+      '<a href="profile.html#cv" class="btn btn-primary btn-sm">Upload CV</a></div>' : '') +
     '<div class="dashboard-grid">' +
-    '<div><div class="section-header"><span class="section-title">'+(matched.length?'✨ Top matches for you':'🆕 Latest jobs')+'</span><a href="jobs.html" class="section-link">View all →</a></div>' +
-    '<div style="display:flex;flex-direction:column;gap:var(--s4)">' +
-    (topJobs.length ? topJobs.map(function(item){return jobCardHTML(item.job,item.match);}).join('') :
-      emptyState({icon:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>',title:'No jobs yet',description:'Set up your profile to see matched jobs.',action:'<a href="profile.html" class="btn btn-primary">Set up profile</a>'})) +
-    '</div></div>' +
-    '<div style="display:flex;flex-direction:column;gap:var(--s5)">' +
-    '<div class="card card-raised"><div class="card-header"><span class="card-title">Profile strength</span><a href="profile.html" class="section-link" style="font-size:12px">Edit</a></div>'+renderProfileStrength()+'</div>' +
-    '<div class="card card-raised"><div class="card-header"><span class="card-title">Recent activity</span></div><div class="activity-list">'+renderActivity()+'</div></div>' +
-    '</div></div></div>';
+      '<div><div class="section-header"><span class="section-title">' + (canMatch ? 'Top matches for you' : 'Latest jobs') + '</span><a href="jobs.html" class="section-link">View all →</a></div>' +
+      '<div id="top-jobs" style="display:flex;flex-direction:column;gap:var(--s4)">' +
+      (topJobs.length ? topJobs.map(function (it) { return renderJobCard(it.job, it.match, { maxSkills: 4, viewLabel: 'View' }); }).join('') :
+        emptyState({
+          icon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>',
+          title: 'No jobs reach your minimum score',
+          description: 'Your minimum match score is ' + minScore + '%. Lower it in Settings to see more.',
+          action: '<a href="settings.html" class="btn btn-secondary">Open settings</a>'
+        })) +
+      '</div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:var(--s5)">' +
+        liveHTML() +
+        '<div class="card card-raised"><div class="card-header"><span class="card-title">Profile strength</span><a href="profile.html" class="section-link" style="font-size:12px">Edit</a></div>' + strengthHTML() + '</div>' +
+        '<div class="card card-raised"><div class="card-header"><span class="card-title">Recent activity</span></div><div class="activity-list">' + activityHTML() + '</div></div>' +
+      '</div>' +
+    '</div></div>';
 
-  logActivity(user.id, { title: 'Visited dashboard' });
+  bindJobCards(document.getElementById('top-jobs'));
 })();
 </script>
 </body>

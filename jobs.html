@@ -9,157 +9,204 @@
 <body>
 <script src="bundle.js"></script>
 <script>
-(function(){
+(function () {
   var sd = renderShell({ title: 'Jobs', activePage: 'jobs.html' });
   if (!sd) return;
   var user = sd.user, profile = sd.profile, cv = sd.cv;
   var root = document.getElementById('page-root');
-  var allJobs=[], allMatched=[];
-  var filters = { search:'', level:'all', remote:false, minScore:0, source:'all' };
-  var sortBy = 'score';
+  var settings = getSettings(user.id);
+  var canMatch = hasMatchInputs(profile, cv);
 
-  function ensureJobs(){
-    var j=getJobs(); if(!j.length){var s=generateSeedJobs();saveJobs(s);j=s;} return j;
+  var allJobs = [], items = [];
+  var filters = { search: '', level: 'all', remote: false, minScore: settings.min_match_score || 0, source: 'all' };
+  var sortBy = canMatch ? 'score' : 'recent';
+
+  function loadAll() {
+    allJobs = loadJobs();
+    if (canMatch) {
+      items = matchAllJobs(allJobs, profile, cv);
+      saveMatches(user.id, items.map(function (r) { return r.match; }));
+    } else {
+      items = allJobs.map(function (j) { return { job: j, match: null }; });
+    }
   }
-  function computeMatches(jobs){
-    if(!profile&&!cv) return jobs.map(function(j){return{job:j,match:null};});
-    var r=matchAllJobs(jobs,profile,cv);
-    saveMatches(user.id,r.map(function(x){return x.match;}));
-    return r;
-  }
-  function applyFilters(items){
-    return items.filter(function(item){
-      var job=item.job, match=item.match;
-      if(filters.search){var q=filters.search.toLowerCase();var h=(job.title+' '+job.company+' '+job.location+' '+(job.skills_required||[]).join(' ')).toLowerCase();if(h.indexOf(q)<0)return false;}
-      if(filters.level!=='all'&&job.experience_level!==filters.level)return false;
-      if(filters.remote&&!job.remote)return false;
-      if(filters.source!=='all'&&job.source!==filters.source)return false;
-      if(filters.minScore>0&&(match?match.score:0)<filters.minScore)return false;
+
+  function applyFilters(list) {
+    var q = filters.search.trim().toLowerCase();
+    return list.filter(function (it) {
+      var job = it.job, m = it.match;
+      if (q) {
+        var hay = (job.title + ' ' + job.company + ' ' + job.location + ' ' + (job.skills_required || []).join(' ')).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      if (filters.level !== 'all' && job.experience_level !== filters.level) return false;
+      if (filters.remote && !job.remote) return false;
+      if (filters.source !== 'all' && job.source !== filters.source) return false;
+      if (canMatch && filters.minScore > 0 && (m ? m.score : 0) < filters.minScore) return false;
       return true;
     });
   }
-  function applySorting(items){
-    return items.slice().sort(function(a,b){
-      if(sortBy==='score') return (b.match?b.match.score:0)-(a.match?a.match.score:0);
-      if(sortBy==='recent') return new Date(b.job.fetched_at)-new Date(a.job.fetched_at);
+
+  function applySorting(list) {
+    return list.slice().sort(function (a, b) {
+      if (sortBy === 'score') return (b.match ? b.match.score : 0) - (a.match ? a.match.score : 0);
+      if (sortBy === 'recent') return new Date(b.job.fetched_at) - new Date(a.job.fetched_at);
       return a.job.title.localeCompare(b.job.title);
     });
   }
-  // Platform colors for source chips
-  var SRC_COLORS = {linkedin:'#0077B5',indeed:'#003A9B',careerjunction:'#E55A00',pnet:'#0D9488',jobmail:'#7C3AED'};
-  var SRC_LABELS = {linkedin:'LinkedIn',indeed:'Indeed',careerjunction:'CareerJunction',pnet:'PNet',jobmail:'JobMail'};
 
-  function jobCardHTML(item){
-    var job=item.job,match=item.match;
-    var sl=scoreLabel(match?match.score:0);
-    var skills=(job.skills_required||[]).slice(0,5);
-    var srcColor = SRC_COLORS[job.source] || '#8492a6';
-    var srcLabel = SRC_LABELS[job.source] || job.source;
-    var hasUrl   = !!job.source_url;
-
-    return '<div class="job-card" onclick="window.location.href=\'job-detail.html?id='+job.id+'\'">'+
-      '<div class="job-card-top">'+
-        '<div class="job-card-meta">'+
-          '<div class="job-company-logo">'+job.company.slice(0,2)+'</div>'+
-          '<div class="job-title-wrap"><div class="job-title">'+job.title+'</div><div class="job-company">'+job.company+'</div></div>'+
-        '</div>'+
-        (match?scoreBadge(match.score):'')+
-      '</div>'+
-      '<div class="job-details">'+
-        '<span class="job-detail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>'+job.location+'</span>'+
-        (job.salary_range?'<span class="job-detail" style="color:var(--green);font-weight:500">'+job.salary_range+'</span>':'')+
-        (job.remote?'<span class="badge badge-teal" style="font-size:11px">Remote</span>':'')+
-      '</div>'+
-      '<div class="job-card-skills">'+
-        skills.map(function(s){
-          var m=match&&match.matched_skills&&match.matched_skills.map(function(x){return x.toLowerCase();}).indexOf(s.toLowerCase())>=0;
-          return '<span class="skill-tag'+(m?' matched':'')+'">'+s+'</span>';
-        }).join('')+
-        (job.skills_required.length>5?'<span class="skill-tag" style="color:var(--text-muted)">+'+(job.skills_required.length-5)+' more</span>':'')+
-      '</div>'+
-      '<div class="job-card-footer">'+
-        (hasUrl?
-          '<a href="'+job.source_url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" '+
-            'style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:700;text-decoration:none;border:1.5px solid;'+
-            'background:'+srcColor+'16;color:'+srcColor+';border-color:'+srcColor+'35;transition:all 150ms ease;" '+
-            'onmouseover="this.style.background=\''+srcColor+'28\'" onmouseout="this.style.background=\''+srcColor+'16\'">'+
-            '<span style="width:6px;height:6px;border-radius:50%;background:'+srcColor+'"></span>'+
-            srcLabel+' ↗'+
-          '</a>':
-          '<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:600;'+
-            'background:'+srcColor+'16;color:'+srcColor+';border:1.5px solid '+srcColor+'35;">'+
-            '<span style="width:6px;height:6px;border-radius:50%;background:'+srcColor+'"></span>'+
-            srcLabel+
-          '</span>')+
-        '<div style="display:flex;align-items:center;gap:8px">'+
-          (match?'<span class="badge '+(sl.cls==='high'?'badge-green':sl.cls==='mid'?'badge-amber':'badge-red')+'">'+sl.label+'</span>':'')+
-          '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();window.location.href=\'job-detail.html?id='+job.id+'\'">Details →</button>'+
-        '</div>'+
-      '</div>'+
-    '</div>';
+  function radioGroup(name, opts, current) {
+    return opts.map(function (o) {
+      return '<label class="filter-option"><input type="radio" name="' + name + '" value="' + esc(o.value) + '"' + (current === o.value ? ' checked' : '') + '/> ' + esc(o.label) + '</label>';
+    }).join('');
   }
 
-  function renderPage(){
-    var filtered=applySorting(applyFilters(allMatched));
-    root.innerHTML='<div class="page">'+
-      '<div class="page-header"><h1 class="page-title">Find your next role</h1><p class="page-desc">'+allJobs.length+' jobs · '+(cv?'Sorted by match score':'Upload CV for match scores')+'</p></div>'+
-      '<div class="jobs-searchbar">'+
-        '<div class="search-wrap"><span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>'+
-        '<input class="search-input" id="search-input" placeholder="Search jobs, companies, skills…" value="'+filters.search+'"/></div>'+
-        '<select class="field-select" id="sort-select" style="width:auto;min-width:150px">'+
-          '<option value="score"'+(sortBy==='score'?' selected':'')+'>Best match</option>'+
-          '<option value="recent"'+(sortBy==='recent'?' selected':'')+'>Most recent</option>'+
-          '<option value="alpha"'+(sortBy==='alpha'?' selected':'')+'>A–Z</option>'+
-        '</select>'+
-        '<button class="btn btn-secondary filter-toggle-btn" id="filter-toggle-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/></svg> Filters</button>'+
-      '</div>'+
-      (!cv?'<div class="cv-prompt" style="margin-bottom:var(--s6)"><div class="cv-prompt-icon" style="color:var(--blue-lt)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div><div class="cv-prompt-text"><div class="cv-prompt-title">Upload your CV for match scores</div><div class="cv-prompt-desc">See how well each job matches your skills.</div></div><a href="profile.html#cv" class="btn btn-primary btn-sm">Upload CV</a></div>':'')+
-      '<div class="layout-sidebar-main">'+
-        '<div class="sticky-panel">'+
-          '<div class="filters-panel" id="filters-panel">'+
-            '<div class="card-header" style="margin-bottom:0;padding-bottom:var(--s4);border-bottom:1px solid var(--border)"><span class="card-title">Filters</span><button class="btn btn-ghost btn-sm" id="clear-filters">Clear all</button></div>'+
-            '<div class="filter-group"><div class="filter-group-title">Experience level</div>'+
-              ['all','junior','mid','senior'].map(function(l){return '<label style="display:flex;align-items:center;gap:var(--s3);cursor:pointer;font-size:14px;color:var(--text-secondary)"><input type="radio" name="level" value="'+l+'"'+(filters.level===l?' checked':'')+'style="accent-color:var(--blue)"/> '+(l==='all'?'All levels':l.charAt(0).toUpperCase()+l.slice(1))+'</label>';}).join('')+
-            '</div>'+
-            '<div class="filter-group"><div class="filter-group-title">Source</div>'+
-              ['all','linkedin','indeed','careerjunction'].map(function(s){return '<label style="display:flex;align-items:center;gap:var(--s3);cursor:pointer;font-size:14px;color:var(--text-secondary)"><input type="radio" name="source" value="'+s+'"'+(filters.source===s?' checked':'')+'style="accent-color:var(--blue)"/> '+(s==='all'?'All sources':s.charAt(0).toUpperCase()+s.slice(1))+'</label>';}).join('')+
-            '</div>'+
-            (cv?'<div class="filter-group"><div class="filter-group-title">Min. match score</div><input type="range" min="0" max="90" step="10" value="'+filters.minScore+'" style="width:100%;accent-color:var(--blue)" id="score-range"/><div style="font-size:12px;color:var(--text-muted);text-align:right" id="score-val">'+filters.minScore+'%</div></div>':'')+
-            '<label style="display:flex;align-items:center;gap:var(--s3);cursor:pointer;font-size:14px;color:var(--text-secondary)"><input type="checkbox"'+(filters.remote?' checked':'')+'style="accent-color:var(--blue)" id="remote-chk"/> Remote only</label>'+
-            '<button class="btn btn-secondary btn-full" id="close-filters" style="display:none">Done</button>'+
-          '</div>'+
-        '</div>'+
-        '<div>'+
-          '<div style="font-size:13px;color:var(--text-muted);margin-bottom:var(--s4)">Showing <strong style="color:var(--text-primary)">'+filtered.length+'</strong> of '+allMatched.length+' jobs</div>'+
-          '<div id="jobs-list" style="display:flex;flex-direction:column;gap:var(--s4)">'+
-            (filtered.length?filtered.map(jobCardHTML).join(''):emptyState({icon:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',title:'No jobs match your filters',description:'Try adjusting your search or clearing filters.',action:'<button class="btn btn-secondary" onclick="clearAllFilters()">Clear filters</button>'}))+
-          '</div>'+
-        '</div>'+
+  function sourceOptions() {
+    var seen = {}, opts = [{ value: 'all', label: 'All sources' }];
+    allJobs.forEach(function (j) { if (j.source && !seen[j.source]) { seen[j.source] = 1; opts.push({ value: j.source, label: getSourceLabel(j.source) }); } });
+    return opts;
+  }
+
+  function liveHTML() {
+    var links = buildLiveSearchLinks(profile, cv, user);
+    if (!links.length) return '';
+    return '<div class="card card-raised live-card"><div class="card-header"><span class="card-title">Find live vacancies</span></div>' +
+      '<p style="font-size:13px">Search real, current postings for <strong>' + esc(links[0].query) + '</strong> in ' + esc(links[0].location) +
+      '. Found one you like? Use <strong>Add a job</strong> to score it against your CV.</p>' +
+      '<div class="live-links">' + links.map(function (l) {
+        return '<a class="live-link" style="--c:' + l.color + '" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer"><span class="src-dot"></span>' + esc(l.platform) + ' ↗</a>';
+      }).join('') + '</div></div>';
+  }
+
+  function buildPage() {
+    var hasSamples = allJobs.some(isSampleJob);
+    root.innerHTML =
+      '<div class="page">' +
+      '<div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s4);flex-wrap:wrap">' +
+        '<div><h1 class="page-title">Find your next role</h1><p class="page-desc" id="page-desc"></p></div>' +
+        '<button class="btn btn-primary" id="add-job-btn" type="button">+ Add a job</button>' +
+      '</div>' +
+      (hasSamples ? '<div class="notice info"><div><strong>Some listings are samples.</strong> Jobs tagged <span class="badge badge-muted" style="font-size:11px">Sample</span> show how matching works and aren’t live vacancies. Search real postings with the links below, then paste any ad into <strong>Add a job</strong> to see how well it fits you.</div></div>' : '') +
+      liveHTML() +
+      '<div class="jobs-searchbar">' +
+        '<div class="search-wrap"><span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>' +
+        '<input class="search-input" id="search-input" type="search" aria-label="Search jobs" placeholder="Search jobs, companies, skills…" value="' + esc(filters.search) + '"/></div>' +
+        '<select class="field-select" id="sort-select" aria-label="Sort jobs" style="width:auto;min-width:150px">' +
+          (canMatch ? '<option value="score"' + (sortBy === 'score' ? ' selected' : '') + '>Best match</option>' : '') +
+          '<option value="recent"' + (sortBy === 'recent' ? ' selected' : '') + '>Most recent</option>' +
+          '<option value="alpha"' + (sortBy === 'alpha' ? ' selected' : '') + '>A–Z</option>' +
+        '</select>' +
+        '<button class="btn btn-secondary filter-toggle-btn" id="filter-toggle-btn" type="button" aria-controls="filters-panel"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/></svg> Filters</button>' +
+      '</div>' +
+      (!cv ? '<div class="cv-prompt" style="margin-bottom:var(--s6)"><div class="cv-prompt-icon" style="color:var(--blue-lt)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div><div class="cv-prompt-text"><div class="cv-prompt-title">' + (canMatch ? 'Upload your CV for more accurate scores' : 'Upload your CV for match scores') + '</div><div class="cv-prompt-desc">See how well each job fits your skills and experience.</div></div><a href="profile.html#cv" class="btn btn-primary btn-sm">Upload CV</a></div>' : '') +
+      '<div class="layout-sidebar-main">' +
+        '<div class="sticky-panel"><div class="filters-panel" id="filters-panel">' +
+          '<div class="card-header" style="margin-bottom:0;padding-bottom:var(--s4);border-bottom:1px solid var(--border)"><span class="card-title">Filters</span><button class="btn btn-ghost btn-sm" id="clear-filters" type="button">Clear all</button></div>' +
+          '<div class="filter-group"><div class="filter-group-title">Experience level</div>' +
+            radioGroup('level', [{ value: 'all', label: 'All levels' }, { value: 'junior', label: 'Junior' }, { value: 'mid', label: 'Mid' }, { value: 'senior', label: 'Senior' }], filters.level) + '</div>' +
+          '<div class="filter-group"><div class="filter-group-title">Source</div>' + radioGroup('source', sourceOptions(), filters.source) + '</div>' +
+          (canMatch ? '<div class="filter-group"><div class="filter-group-title">Minimum match score</div><input type="range" min="0" max="90" step="10" value="' + filters.minScore + '" style="width:100%;accent-color:var(--blue)" id="score-range" aria-label="Minimum match score"/><div class="meta-line" style="text-align:right" id="score-val">' + filters.minScore + '%</div></div>' : '') +
+          '<label class="filter-option"><input type="checkbox" id="remote-chk"' + (filters.remote ? ' checked' : '') + '/> Remote only</label>' +
+          '<button class="btn btn-secondary btn-full filters-done" id="close-filters" type="button">Show results</button>' +
+        '</div></div>' +
+        '<div><div class="results-meta" id="results-meta"></div><div id="jobs-list" style="display:flex;flex-direction:column;gap:var(--s4)"></div></div>' +
       '</div></div>';
-
-    // Bind events
-    var si=document.getElementById('search-input');
-    var timer;
-    si&&(si.oninput=function(){clearTimeout(timer);timer=setTimeout(function(){filters.search=si.value;renderPage();},300);});
-    var ss=document.getElementById('sort-select');
-    ss&&(ss.onchange=function(){sortBy=ss.value;renderPage();});
-    document.getElementById('clear-filters')&&(document.getElementById('clear-filters').onclick=clearAllFilters);
-    document.querySelectorAll('input[name="level"]').forEach(function(el){el.onchange=function(){filters.level=this.value;renderPage();};});
-    document.querySelectorAll('input[name="source"]').forEach(function(el){el.onchange=function(){filters.source=this.value;renderPage();};});
-    var rc=document.getElementById('remote-chk');
-    rc&&(rc.onchange=function(){filters.remote=this.checked;renderPage();});
-    var sr=document.getElementById('score-range');
-    sr&&(sr.oninput=function(){filters.minScore=parseInt(this.value);document.getElementById('score-val').textContent=this.value+'%';renderPage();});
-    var fp=document.getElementById('filters-panel');
-    var ftb=document.getElementById('filter-toggle-btn');
-    var cfb=document.getElementById('close-filters');
-    if(ftb&&fp){cfb.style.display='flex';ftb.onclick=function(){fp.classList.toggle('open');};cfb.onclick=function(){fp.classList.remove('open');};}
+    bindEvents();
+    renderResults();
   }
 
-  window.clearAllFilters=function(){filters={search:'',level:'all',remote:false,minScore:0,source:'all'};renderPage();};
-  allJobs=ensureJobs();
-  allMatched=computeMatches(allJobs);
-  renderPage();
+  // Only the results change when filters change, so the search box keeps focus
+  // and the mobile filter sheet stays open while you adjust it.
+  function renderResults() {
+    var filtered = applySorting(applyFilters(items));
+    var desc = document.getElementById('page-desc');
+    if (desc) desc.textContent = allJobs.length + ' jobs · ' + (canMatch ? 'scored against your ' + (cv ? 'CV' : 'profile') : 'upload your CV for match scores');
+    document.getElementById('results-meta').innerHTML = 'Showing <strong>' + filtered.length + '</strong> of ' + items.length + ' jobs';
+    document.getElementById('jobs-list').innerHTML = filtered.length
+      ? filtered.map(function (it) { return renderJobCard(it.job, it.match, { maxSkills: 5 }); }).join('')
+      : emptyState({
+          icon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+          title: 'No jobs match your filters',
+          description: 'Try a different search, or clear the filters.',
+          action: '<button class="btn btn-secondary" type="button" id="empty-clear">Clear filters</button>'
+        });
+    var ec = document.getElementById('empty-clear');
+    if (ec) ec.onclick = clearAllFilters;
+  }
+
+  function clearAllFilters() {
+    filters = { search: '', level: 'all', remote: false, minScore: 0, source: 'all' };
+    buildPage();
+  }
+
+  function bindEvents() {
+    var si = document.getElementById('search-input'), timer;
+    si.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { filters.search = si.value; renderResults(); }, 200); };
+    document.getElementById('sort-select').onchange = function () { sortBy = this.value; renderResults(); };
+    document.getElementById('clear-filters').onclick = clearAllFilters;
+    document.querySelectorAll('input[name="level"]').forEach(function (el) { el.onchange = function () { filters.level = this.value; renderResults(); }; });
+    document.querySelectorAll('input[name="source"]').forEach(function (el) { el.onchange = function () { filters.source = this.value; renderResults(); }; });
+    document.getElementById('remote-chk').onchange = function () { filters.remote = this.checked; renderResults(); };
+    var sr = document.getElementById('score-range');
+    if (sr) sr.oninput = function () { filters.minScore = parseInt(this.value, 10) || 0; document.getElementById('score-val').textContent = this.value + '%'; renderResults(); };
+    var fp = document.getElementById('filters-panel');
+    document.getElementById('filter-toggle-btn').onclick = function () { fp.classList.toggle('open'); };
+    document.getElementById('close-filters').onclick = function () { fp.classList.remove('open'); };
+    document.getElementById('add-job-btn').onclick = showAddJobModal;
+    bindJobCards(document.getElementById('jobs-list'));
+  }
+
+  // ── Add a job: paste any ad and score it against your CV ──
+  function showAddJobModal() {
+    createModal({
+      id: 'add-job-modal', title: 'Add a job', size: 'modal-lg',
+      body:
+        '<p style="font-size:13px;margin-bottom:var(--s4)">Found a vacancy on LinkedIn, Indeed, CareerJunction or anywhere else? Paste it here. We’ll pick out the skills it asks for and score it against your CV.</p>' +
+        '<div class="grid-2" style="gap:var(--s4)">' +
+          '<div class="field"><label class="field-label" for="aj-title">Job title *</label><input class="field-input" id="aj-title" placeholder="e.g. Data Analyst" maxlength="120"/></div>' +
+          '<div class="field"><label class="field-label" for="aj-company">Company</label><input class="field-input" id="aj-company" placeholder="e.g. Discovery" maxlength="120"/></div>' +
+          '<div class="field"><label class="field-label" for="aj-location">Location</label><input class="field-input" id="aj-location" placeholder="e.g. Sandton, Gauteng" maxlength="120"/></div>' +
+          '<div class="field"><label class="field-label" for="aj-url">Link to the ad</label><input class="field-input" id="aj-url" type="url" placeholder="https://…"/></div>' +
+        '</div>' +
+        '<div class="field" style="margin-top:var(--s4)"><label class="field-label" for="aj-desc">Job description *</label><textarea class="field-textarea textarea-tall" id="aj-desc" placeholder="Paste the full job ad here — requirements and duties give the best match." maxlength="12000"></textarea></div>' +
+        '<label class="filter-option" style="margin-top:var(--s3)"><input type="checkbox" id="aj-remote"/> This job can be done remotely</label>' +
+        '<div class="field-error-inline hidden" id="aj-error"></div>',
+      footer: '<button class="btn btn-secondary" type="button" id="aj-cancel">Cancel</button><button class="btn btn-primary" type="button" id="aj-save">Add and score</button>'
+    });
+    document.getElementById('aj-cancel').onclick = function () { closeModal('add-job-modal'); };
+    document.getElementById('aj-save').onclick = async function () {
+      var btn = this, err = document.getElementById('aj-error');
+      var title = document.getElementById('aj-title').value.trim();
+      var desc = document.getElementById('aj-desc').value.trim();
+      var url = document.getElementById('aj-url').value.trim();
+      err.classList.add('hidden');
+      if (!title) { err.textContent = 'Enter the job title.'; err.classList.remove('hidden'); return; }
+      if (desc.length < 40) { err.textContent = 'Paste more of the job description (at least a couple of sentences) so we can find the skills.'; err.classList.remove('hidden'); return; }
+      if (url && !isSafeExternalUrl(url)) { err.textContent = 'The link must start with http:// or https://'; err.classList.remove('hidden'); return; }
+      setButtonLoading(btn, true, 'Scoring…');
+      try {
+        var job = await buildJobFromText({
+          title: title, company: document.getElementById('aj-company').value, location: document.getElementById('aj-location').value,
+          url: url, description: desc, remote: document.getElementById('aj-remote').checked
+        });
+        upsertJob(job);
+        logActivity(user.id, { title: 'Added job: ' + job.title });
+        closeModal('add-job-modal');
+        loadAll();
+        filters.search = ''; filters.level = 'all'; filters.source = 'all'; filters.remote = false;
+        buildPage();
+        var mine = items.find(function (it) { return it.job.id === job.id; });
+        showSuccess(mine && mine.match ? 'Added. This job is a ' + mine.match.score + '% match for you.' : 'Job added.');
+        if (!job.skills_required.length) showInfo('We couldn’t find recognisable skills in that text, so the score uses your title and experience only.');
+      } catch (ex) {
+        setButtonLoading(btn, false);
+        err.textContent = ex.message || 'Something went wrong. Try again.'; err.classList.remove('hidden');
+      }
+    };
+  }
+
+  loadAll();
+  buildPage();
 })();
 </script>
 </body>

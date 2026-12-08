@@ -381,3 +381,61 @@ p{color:var(--text-secondary)}
   .toast-container{left:var(--s4);right:var(--s4);bottom:80px}.toast{max-width:100%}
   .stats-row{grid-template-columns:1fr 1fr}
 }
+
+/* ═══════════ v2 additions & fixes ═══════════ */
+
+/* Accessibility */
+.skip-link{position:absolute;left:-9999px;top:8px;z-index:3000;background:var(--text-primary);color:#fff;padding:8px 14px;border-radius:var(--r-sm);font-size:13px;font-weight:600}
+.skip-link:focus{left:8px}
+.job-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* Sidebar user is now a real button */
+.sidebar-user{width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit}
+.sidebar-signout{font-size:11px;font-weight:600;color:var(--text-muted);opacity:0;transition:opacity var(--t-fast)}
+.sidebar-user:hover .sidebar-signout,.sidebar-user:focus-visible .sidebar-signout{opacity:1}
+a.avatar{text-decoration:none}
+
+/* Shared job card: source chip + sample badge */
+.src-chip{--c:#8492a6;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:var(--r-full);font-size:11px;font-weight:700;text-decoration:none;
+  border:1.5px solid color-mix(in srgb,var(--c) 28%,transparent);background:color-mix(in srgb,var(--c) 9%,transparent);color:var(--c);transition:background var(--t-fast)}
+a.src-chip:hover{background:color-mix(in srgb,var(--c) 18%,transparent)}
+.src-dot{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.job-salary{color:var(--green);font-weight:500}
+.skill-more{color:var(--text-muted)}
+.source-chip.jobmail{background:rgba(124,58,237,.08);color:#7c3aed;border-color:rgba(124,58,237,.2)}
+.source-chip.manual{background:rgba(71,85,105,.08);color:#475569;border-color:rgba(71,85,105,.2)}
+
+/* Notices */
+.notice{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s4) var(--s5);border-radius:var(--r-lg);border:1.5px solid var(--border-md);background:var(--bg-surface);font-size:13px;color:var(--text-secondary);line-height:1.6;margin-bottom:var(--s5)}
+.notice strong{color:var(--text-primary)}
+.notice.info{background:var(--blue-dim);border-color:rgba(0,102,255,.18)}
+.notice.warn{background:var(--amber-dim);border-color:rgba(245,166,35,.3)}
+.notice .notice-actions{margin-left:auto;display:flex;gap:var(--s2);flex-shrink:0;align-items:center}
+
+/* Live search card */
+.live-card{margin-bottom:var(--s5)}
+.live-links{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.live-link{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:var(--r-md);border:1.5px solid var(--border-md);background:var(--bg-surface);font-size:13px;font-weight:600;color:var(--text-primary);text-decoration:none;transition:all var(--t-fast)}
+.live-link:hover{border-color:var(--border-hi);background:var(--bg-raised);transform:translateY(-1px)}
+.live-link .src-dot{background:var(--c)}
+
+/* Removable skill chips and suggestions */
+.skill-tag .chip-x{margin-left:2px;padding:0 3px;line-height:1;font-size:14px;color:var(--text-muted);border-radius:50%}
+.skill-tag .chip-x:hover{color:var(--red)}
+.skill-tag.suggest{cursor:pointer;border-style:dashed;background:transparent}
+.skill-tag.suggest:hover{border-color:var(--brand);color:var(--brand)}
+.field-error-inline{color:var(--red);font-size:12px;margin-top:4px}
+.meta-line{font-size:12px;color:var(--text-muted)}
+
+/* Jobs page: "Done" only appears when filters are a bottom sheet (mobile) */
+.filters-done{display:none}
+@media(max-width:768px){.filters-done{display:flex}}
+.results-meta{font-size:13px;color:var(--text-muted);margin-bottom:var(--s4);display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.results-meta strong{color:var(--text-primary)}
+.filter-option{display:flex;align-items:center;gap:var(--s3);cursor:pointer;font-size:14px;color:var(--text-secondary)}
+.filter-option input{accent-color:var(--blue)}
+.textarea-tall{min-height:180px;resize:vertical}
+.score-note{font-size:12px;color:var(--text-muted);line-height:1.6;margin-top:var(--s4)}
